@@ -2,7 +2,7 @@
 // Caches only the static app shell. Updates install, activate and reload
 // the page automatically — no "Update Now" prompt is ever shown.
 
-const CACHE_NAME = 'staffly-shell-v109';
+const CACHE_NAME = 'staffly-shell-v110';
 
 const SHELL_ASSETS = [
   '/',
@@ -27,6 +27,9 @@ const SHELL_ASSETS = [
   '/collection-app.js',
   '/chhath.js',
   '/chhath.css',
+  '/doom.css',
+  '/doom.js',
+  '/doom-login-poster.jpg',
   '/collection-app.css',
   '/morons-app.css',
   '/manifest.json',
@@ -66,6 +69,10 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
+
+  // Video (doom-login.mp4): never touch it. Safari/iOS asks for byte ranges and breaks if a cached full
+  // response or a cache.put of a 206 is returned, so the browser must handle these requests itself.
+  if (url.pathname.toLowerCase().endsWith('.mp4')) return;
 
   const isDynamic =
     request.method !== 'GET' ||
