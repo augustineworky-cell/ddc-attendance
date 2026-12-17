@@ -237,3 +237,5 @@ html.doom .loading-splash-sub::after{content:"Welcome Home";font:italic 600 14px
 @keyframes doomCrestPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.88;transform:scale(1.025)}}
 @keyframes doomSubIn{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){html.doom .loading-splash-brand::before,html.doom .loading-splash-sub{animation:none}}
+
+html.doom .loading-splash-word{display:block;color:#d9b25c;letter-spacing:.34em;font-size:18px}
