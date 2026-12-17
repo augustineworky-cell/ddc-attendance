@@ -222,3 +222,18 @@ html.doom[data-theme][data-vt] #loginView .v2-paused-admin{margin-top:4px;min-he
   html.doom[data-theme][data-vt] #loginView .doom-tagline{animation:none}
   html.doom[data-theme][data-vt] #loginView .doom-vid{transition:none}
 }
+
+/* Doom splash: crest logo replaces the normal logo and text (html.doom only) */
+html.doom .app-loading-splash{background:#000}
+html.doom .app-loading-splash .food-rain,
+html.doom .app-loading-splash .petal-rain{display:none}
+html.doom .loading-splash-logo,
+html.doom .loading-splash-word{display:none}
+html.doom .loading-splash-brand{gap:14px}
+html.doom .loading-splash-brand::before{content:"";display:block;width:min(78vw,300px);height:min(78vw,300px);background:url(doom-logo.jpg) center/contain no-repeat;animation:doomCrestIn 1.1s cubic-bezier(.16,1,.3,1) both,doomCrestPulse 2.4s ease-in-out 1.1s infinite}
+html.doom .loading-splash-sub{font-size:0;animation:doomSubIn .8s ease .7s both}
+html.doom .loading-splash-sub::after{content:"Welcome Home";font:italic 600 14px/1 'Fraunces',Georgia,serif;letter-spacing:.18em;color:#d9b25c}
+@keyframes doomCrestIn{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:scale(1)}}
+@keyframes doomCrestPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.88;transform:scale(1.025)}}
+@keyframes doomSubIn{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){html.doom .loading-splash-brand::before,html.doom .loading-splash-sub{animation:none}}

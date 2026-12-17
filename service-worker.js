@@ -2,7 +2,7 @@
 // Caches only the static app shell. Updates install, activate and reload
 // the page automatically — no "Update Now" prompt is ever shown.
 
-const CACHE_NAME = 'staffly-shell-v110';
+const CACHE_NAME = 'staffly-shell-v111';
 
 const SHELL_ASSETS = [
   '/',
@@ -30,6 +30,7 @@ const SHELL_ASSETS = [
   '/doom.css',
   '/doom.js',
   '/doom-login-poster.jpg',
+  '/doom-logo.jpg',
   '/collection-app.css',
   '/morons-app.css',
   '/manifest.json',
