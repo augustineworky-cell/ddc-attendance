@@ -2,12 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="light">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <title>Staffly Dashboard</title>
 <script src="/dash/js/theme.js?v=93"></script>
+<script>/* v108 light only: the dark look is removed. Forces the light look on every device (Staffly v2 look + Lavender Mist) and locks the setters. */(function(){var T=window.DCC_THEME;if(!T)return;try{localStorage.setItem("staffly_mode","light");localStorage.setItem("staffly_theme","mist");}catch(e){}T.setMode("mist");T.setLook("light");T.getLook=function(){return"light"};T.setLook=function(){return"light"};T.getMode=function(){return"mist"};T.setMode=function(){return"mist"};T.resolve=function(){return"mist"};T.MODES=["mist"];T.THEMES=T.THEMES.slice(0,1);})();</script>
+<style>#kLook,#kLookBtn,.k-ask,.k-undo,#themeBtn,#themeMenu{display:none!important}</style>
 <link rel="stylesheet" href="/dash/css/app.css?v=64">
 <link rel="stylesheet" href="/dash/css/fx.css?v=64">
 <link rel="stylesheet" href="/dash/css/premium.css?v=64">
@@ -19,7 +21,7 @@
 <link rel="stylesheet" href="/dash/css/mono.css?v=4">
 <link rel="stylesheet" href="/dash/css/approvals.css?v=2">
 <link rel="stylesheet" href="/dash/css/morons.css?v=1">
-<link rel="stylesheet" href="/dash/css/collections.css?v=1">
+<link rel="stylesheet" href="/dash/css/collections.css?v=3">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <link rel="icon" type="image/png" href="/favicon-96x96.png">
 </head>
@@ -169,11 +171,11 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="/dash/js/dash-export.js?v=93"></script>
 <script src="/dash/js/dash-salary.js?v=64"></script>
-<script src="/dash/js/staffly-api.js?v=105"></script>
+<script src="/dash/js/staffly-api.js?v=107"></script>
 <script src="/dash/js/app.js?v=99"></script>
 <script src="/dash/js/approvals.js?v=1"></script>
 <script src="/dash/js/morons.js?v=1"></script>
-<script src="/dash/js/collections.js?v=1"></script>
+<script src="/dash/js/collections.js?v=3"></script>
 <script src="/dash/js/guardian-dash.js?v=1"></script>
 <script src="/dash/js/mode.js?v=3"></script>
 </body>
