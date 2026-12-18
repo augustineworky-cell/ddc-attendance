@@ -1,15 +1,21 @@
-/* Staffly dashboard - Collection visits (v105). View only.
- * Field collectors record visits in the phone app (collection-app.js). Admin / HR / Dev and Supriya see them here.
- * Backend: dash_coll_me / dash_coll_data (supabase/migrations/20_staffly_collections.sql). Uses app.js globals (S, NAV, gas, go, toast, esc, $). */
+/* Staffly dashboard - Collection visits (v108).
+ * Field collectors record visits in the phone app (collection-app.js). Admin / HR / Dev and the collection viewers see them here.
+ * Backend: col_me / col_report / col_ptp_followups / col_photo_url / col_admin_fix_visit / col_admin_delete_visit (see staffly-api.js).
+ * Uses app.js globals (S, NAV, gas, go, toast, esc, $). */
 (function () {
   'use strict';
-  const C = { me: null, data: null, loading: false, err: '', from: '', to: '', emp: '', res: '', q: '', key: '' };
+  /* Photo viewing: the signing edge function is not deployed yet. While PHOTO_SIGNER is '' every photo shows a disabled "photo pending" label.
+   * When the function is deployed: set PHOTO_SIGNER and finish signPhoto() below. Nothing else in this file changes. */
+  const PHOTO_SIGNER = '';
+  const PAGE = 100;
+  const C = { me: null, data: null, ptp: null, tab: 'visits', err: '', from: '', to: '', today: '', emp: '', res: '', party: null, pres: [], page: 0, colls: {}, fix: null, del: null, seq: 0 };
   S.cv = C;
 
-  TITLES.collections = ['Collection visits', 'Payment visits by the field collectors: party, amount, mode, shop photo and location'];
+  TITLES.collections = ['Collection visits', 'Payment visits by the field collectors: party, amount, mode, photos and promise-to-pay follow-ups'];
   ICON.collections = '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>';
 
   const allowed = () => !!(C.me && C.me.can_view);
+  const isAdmin = () => !!(C.me && C.me.is_admin);
   const _buildNav = buildNav;
   buildNav = function () {
     if (allowed() && !NAV.some((x) => x[0] === 'collections')) NAV = NAV.concat([['collections', 'Collection visits']]);
@@ -26,82 +32,230 @@
   const _go = go;
   go = function (p) { _go(p); if (p === 'collections') load(); };
 
+  const MODE = { cash: 'Cash', cheque_dd: 'Cheque/DD', paytm: 'Paytm', online: 'Online', other: 'Other' };
+  const TYPE = { customer: 'Customer', head_office: 'Head office', branch_office: 'Branch office' };
   const ist = (d) => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   function range() {
-    if (!C.to) { C.to = ist(new Date()); C.from = C.to.slice(0, 8) + '01'; }
+    if (!C.to) { C.today = ist(new Date()); C.to = C.today; C.from = C.to.slice(0, 8) + '01'; }
   }
+  const STATUS_MSG = { NOT_ALLOWED: 'You do not have access to collection visits.', RANGE_TOO_LARGE: 'That date range is too long. Pick at most 366 days.', BAD_REQUEST: 'The request was not accepted.', NOT_FOUND: 'That visit was not found. It may already be deleted.' };
+  const chk = (r) => { if (!r || r.status !== 'SUCCESS') { const e = new Error((r && (STATUS_MSG[r.status] || r.detail || r.status)) || 'No answer from the server'); e.res = r; throw e; } return r; };
+
   async function load(quiet) {
-    if (!allowed() || C.loading) return;
+    if (!allowed()) return;
     range();
-    const key = C.from + '|' + C.to;
-    C.loading = true; if (!quiet) renderPage(true);
-    try { C.data = await gas('webCollData', C.from, C.to); C.key = key; C.err = ''; } catch (e) { C.err = e.message; }
-    C.loading = false;
+    const n = ++C.seq;
+    if (!quiet) renderPage(true);
+    try {
+      if (C.tab === 'ptp') { const r = chk(await gas('webColPtp')); if (n !== C.seq) return; C.ptp = r.rows || []; }
+      else {
+        const r = chk(await gas('webColReport', C.from, C.to, C.emp, C.party ? C.party.id : '', C.res, PAGE, C.page * PAGE));
+        if (n !== C.seq) return;
+        C.data = r; (r.rows || []).forEach((x) => { C.colls[x.collector_id] = x.collector_name || x.collector_id; });
+      }
+      C.err = '';
+    } catch (e) { if (n !== C.seq) return; C.err = e.message; }
     if (S.page === 'collections') renderPage(true);
   }
 
   const rs = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   const ft = (t) => new Date(t).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
-  function rows() {
-    const q = C.q.toLowerCase();
-    return (C.data ? C.data.rows : []).filter((r) => (!C.emp || r.emp === C.emp) && (!C.res || r.result === C.res)
-      && (!q || (r.party + ' ' + (r.place || '') + ' ' + r.name).toLowerCase().includes(q)));
+  const fd = (d) => (d ? new Date(d + 'T00:00:00+05:30').toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }) : '');
+  const when = (r) => r.client_created_at || r.submitted_at;
+
+  /* ONE place that turns a visit photo into something an admin can look at. */
+  async function signPhoto(visitId, kind) {
+    const r = await gas('webColPhoto', visitId, kind); // permission check: gives bucket + path
+    if (!r || r.status !== 'SUCCESS') throw new Error(r && r.status === 'NO_PHOTO' ? 'There is no photo on this visit.' : 'You cannot open this photo.');
+    if (!PHOTO_SIGNER) return null; // edge function not deployed yet
+    /* When the edge function is deployed: exchange r.bucket + r.path (valid ~r.expires_in seconds) for a signed URL here and return that URL. */
+    throw new Error('PHOTO_SIGNER is set, but signPhoto() is not finished yet.');
+  }
+  function photoCell(r) {
+    const b = (k, has, lbl) => (!has ? '' : PHOTO_SIGNER ? `<button class="ap-btn ap-sm" data-cv="photo" data-id="${r.visit_id}" data-k="${k}">${lbl}</button>`
+      : `<span class="cv-pend" aria-disabled="true">${lbl}: photo pending</span>`);
+    return (b('shop', r.has_shop_photo, 'Shop') + b('cheque', r.has_cheque_photo, 'Cheque')) || '<span class="ap-mut">—</span>';
+  }
+
+  const invCell = (r) => { const a = r.invoices || []; return a.length ? `<b>${a.length}</b>` + a.map((i) => `<small>${esc(i.invoice_no || '')}${i.invoice_date ? ' · ' + esc(fd(i.invoice_date)) : ''} · ${rs(i.invoice_amount)}</small>`).join('') : '<span class="ap-mut">—</span>'; };
+
+  function visitsPage() {
+    if (C.err && !C.data) return `<div class="empty"><b>Could not load</b>${esc(C.err)}<br><br><button class="ap-btn" data-cv="reload">Try again</button></div>`;
+    if (!C.data) return '<div class="ap-load">Loading…</div>';
+    const D = C.data, R = D.rows || [], total = Number(D.total || 0), from = total ? C.page * PAGE + 1 : 0, to = C.page * PAGE + R.length, pages = Math.max(1, Math.ceil(total / PAGE));
+    const tiles = `<div class="cv-tiles">
+      <div class="cv-tile"><small>Visits</small><b>${total}</b></div>
+      <div class="cv-tile"><small>Showing</small><b>${from}–${to}</b></div>
+      <div class="cv-tile"><small>Dates</small><b class="cv-sm">${esc(fd(D.from))} – ${esc(fd(D.to))}</b></div>
+      <div class="cv-tile cv-tile-w"><small>Amount collected</small><b>${rs(D.total_received_amount)}</b><span>All received visits for these filters, not only this page</span></div></div>`;
+    const admin = isAdmin();
+    const list = R.length ? `<div class="ap-tw"><table class="ap-t cv-t"><thead><tr><th>Date / time</th><th>Collector</th><th>Party</th><th>Status</th><th>Mode</th><th class="cv-r">Amount</th><th>Full / part</th><th>Reason</th><th>PTP</th><th>Invoices</th><th>Photos</th>${admin ? '<th></th>' : ''}</tr></thead><tbody>
+      ${R.map((r) => { const got = r.status === 'received', late = r.client_created_at && r.submitted_at && Date.parse(r.submitted_at) - Date.parse(r.client_created_at) > 5 * 60e3;
+        return `<tr><td>${ft(when(r))}${late ? '<small>sent later (no signal)</small>' : ''}</td>
+        <td><button class="cv-lnk" data-cv="cf" data-id="${esc(r.collector_id)}">${esc(r.collector_name || r.collector_id)}</button></td>
+        <td><button class="cv-lnk" data-cv="pf" data-id="${r.party_id}" data-n="${esc(r.party)}"><b>${esc(r.party)}</b></button><small>${esc([r.branch, r.location].filter(Boolean).join(' · '))}</small><small>${esc(TYPE[r.visit_type] || r.visit_type || '')}</small></td>
+        <td>${got ? '<span class="cv-k cv-got">Received</span>' : '<span class="cv-k cv-no">Not received</span>'}</td>
+        <td>${got ? esc(MODE[r.payment_mode] || r.payment_mode || '') + (r.cheque_no ? `<small>No. ${esc(r.cheque_no)}${r.cheque_date ? ' · ' + esc(fd(r.cheque_date)) : ''}</small>` : '') : '<span class="ap-mut">—</span>'}</td>
+        <td class="cv-r">${got ? '<b>' + rs(r.amount) + '</b>' : '<span class="ap-mut">—</span>'}</td>
+        <td>${got ? (r.full_or_part === 'part' ? 'Part' : r.full_or_part === 'full' ? 'Full' : '') : '<span class="ap-mut">—</span>'}</td>
+        <td>${esc(r.reason || '') || '<span class="ap-mut">—</span>'}${r.remark ? `<small>${esc(r.remark)}</small>` : ''}</td>
+        <td>${r.ptp_date ? esc(fd(r.ptp_date)) : '<span class="ap-mut">—</span>'}</td>
+        <td>${invCell(r)}</td><td>${photoCell(r)}</td>
+        ${admin ? `<td class="cv-act"><button class="ap-btn ap-sm" data-cv="fix" data-id="${r.visit_id}">Fix</button> <button class="ap-btn ap-sm" data-cv="del" data-id="${r.visit_id}">Delete</button></td>` : ''}</tr>`; }).join('')}
+      </tbody></table></div>
+      <div class="cv-pager"><button class="ap-btn ap-sm" data-cv="prev" ${C.page ? '' : 'disabled'}>Previous</button><span>Page ${C.page + 1} of ${pages}</span><button class="ap-btn ap-sm" data-cv="next" ${C.page + 1 < pages ? '' : 'disabled'}>Next</button></div>`
+      : '<div class="ap-empty">No visits for these filters.</div>';
+    return tiles + fixCard() + delCard() + `<div class="ap-card"><h3>Visits <span class="ap-count mo-count">${total}</span></h3>${list}</div>`;
+  }
+
+  /* ---------- admin: Fix + Delete (in-page, note required) ---------- */
+  const ROW = (id) => ((C.data && C.data.rows) || []).find((r) => String(r.visit_id) === String(id));
+  function fixCard() {
+    const F = C.fix; if (!F) return '';
+    const o = F.row, v = F.v, got = o.status === 'received';
+    const sel = (k, list) => `<select data-fx="${k}">${list.map(([a, b]) => `<option value="${esc(a)}" ${v[k] === a ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>`;
+    const inp = (k, lbl, type, extra) => `<label>${lbl}<input data-fx="${k}" type="${type || 'text'}" value="${esc(v[k])}" ${extra || ''}></label>`;
+    const yn = (k, lbl) => `<label>${lbl}${sel(k, [['', 'Keep as it is'], ['yes', 'Yes'], ['no', 'No']])}</label>`;
+    const reasons = {}; ((C.data && C.data.rows) || []).forEach((r) => { if (r.reason_code) reasons[r.reason_code] = r.reason || r.reason_code; });
+    return `<div class="ap-card cv-fixc"><h3>Fix visit #${o.visit_id} <span class="ap-count">${esc(o.party)} · ${fd(o.visit_date)}</span></h3>
+      <div class="cv-fixf">
+        ${inp('party_id', 'Party ID', 'number', 'min="1"')}
+        <label>Visit type${sel('visit_type', Object.keys(TYPE).map((k) => [k, TYPE[k]]))}</label>
+        <label>Reason code<input data-fx="reason_code" list="cvRsn" value="${esc(v.reason_code)}"><datalist id="cvRsn">${Object.keys(reasons).map((k) => `<option value="${esc(k)}">${esc(reasons[k])}</option>`).join('')}</datalist></label>
+        ${inp('ptp_date', 'Promise-to-pay date', 'date')}
+        ${got ? `<label>Payment mode${sel('payment_mode', Object.keys(MODE).map((k) => [k, MODE[k]]))}</label>${inp('amount', 'Amount (₹)', 'number', 'min="0" step="0.01"')}
+          <label>Full or part${sel('full_or_part', [['full', 'Full'], ['part', 'Part']])}</label>${inp('cheque_no', 'Cheque no.', 'text')}${inp('cheque_date', 'Cheque date', 'date')}
+          ${yn('large_amount_confirmed', 'Large amount confirmed' + (o.large_amount_confirmed ? ' (now: Yes)' : ' (now: No)'))}${yn('invoices_mismatch_confirmed', 'Invoice mismatch confirmed')}` : ''}
+        <label class="cv-wide">Remark<textarea data-fx="remark" rows="2" maxlength="1000">${esc(v.remark)}</textarea></label>
+        <label class="cv-wide">Note (required, why you are changing this)<input id="cvFxNote" value="${esc(F.note)}" maxlength="300" placeholder="At least 3 characters"></label>
+      </div>
+      ${F.err ? `<p class="cv-ferr" role="alert">${esc(F.err)}</p>` : ''}
+      <div class="cv-fixb"><button class="ap-btn" data-cv="fixgo" ${F.busy ? 'disabled' : ''}>${F.busy ? 'Saving…' : 'Save changes'}</button><button class="ap-btn" data-cv="fixno">Cancel</button></div></div>`;
+  }
+  function delCard() {
+    const D = C.del; if (!D) return '';
+    const o = D.row;
+    return `<div class="ap-card cv-fixc cv-delc"><h3>Delete visit #${o.visit_id}?</h3>
+      <p class="cv-dtxt"><b>${esc(o.party)}</b> · ${esc(o.collector_name || o.collector_id)} · ${ft(when(o))}${o.status === 'received' ? ' · ' + rs(o.amount) : ''}<br>This cannot be undone from here. The server keeps an audit copy.</p>
+      <div class="cv-fixf"><label class="cv-wide">Note (required)<input id="cvDelNote" value="${esc(D.note)}" maxlength="300" placeholder="At least 3 characters"></label></div>
+      ${D.err ? `<p class="cv-ferr" role="alert">${esc(D.err)}</p>` : ''}
+      <div class="cv-fixb"><button class="ap-btn cv-danger" data-cv="delgo" ${D.busy ? 'disabled' : ''}>${D.busy ? 'Deleting…' : 'Yes, delete'}</button><button class="ap-btn" data-cv="delno">Cancel</button></div></div>`;
+  }
+  const FIXKEYS = ['party_id', 'visit_type', 'remark', 'reason_code', 'ptp_date', 'payment_mode', 'amount', 'full_or_part', 'cheque_no', 'cheque_date'];
+  const orig = (o) => ({ party_id: String(o.party_id), visit_type: o.visit_type || '', remark: o.remark || '', reason_code: o.reason_code || '', ptp_date: o.ptp_date || '', payment_mode: o.payment_mode || '',
+    amount: o.amount == null ? '' : String(o.amount), full_or_part: o.full_or_part || '', cheque_no: o.cheque_no || '', cheque_date: o.cheque_date || '' });
+  const rejText = (r) => (r.status === 'REJECTED' ? (r.code || 'REJECTED') + (r.detail ? ': ' + r.detail : '') : STATUS_MSG[r.status] || (r.detail ? r.status + ': ' + r.detail : r.status || 'Failed'));
+  async function fixGo() {
+    const F = C.fix; if (!F || F.busy) return;
+    const o = orig(F.row), v = F.v, ch = {};
+    FIXKEYS.forEach((k) => { if (v[k] !== o[k]) ch[k] = k === 'party_id' || k === 'amount' ? Number(v[k]) : v[k]; });
+    ['large_amount_confirmed', 'invoices_mismatch_confirmed'].forEach((k) => { if (v[k]) ch[k] = v[k] === 'yes'; });
+    if (F.note.trim().length < 3) { F.err = 'Write a note of at least 3 characters.'; renderPage(true); return; }
+    if (!Object.keys(ch).length) { F.err = 'Nothing was changed.'; renderPage(true); return; }
+    if (('party_id' in ch && !(ch.party_id > 0)) || ('amount' in ch && !(ch.amount >= 0))) { F.err = 'Check the party ID and the amount.'; renderPage(true); return; }
+    F.busy = true; F.err = ''; renderPage(true);
+    try {
+      const r = await gas('webColFix', F.row.visit_id, ch, F.note.trim());
+      if (r && r.status === 'SUCCESS') { C.fix = null; toast('Visit fixed', 'ok'); load(true); return; }
+      F.err = rejText(r || {});
+    } catch (e) { F.err = e.message; }
+    F.busy = false; renderPage(true);
+  }
+  async function delGo() {
+    const D = C.del; if (!D || D.busy) return;
+    if (D.note.trim().length < 3) { D.err = 'Write a note of at least 3 characters.'; renderPage(true); return; }
+    D.busy = true; D.err = ''; renderPage(true);
+    try {
+      const r = await gas('webColDelete', D.row.visit_id, D.note.trim());
+      if (r && r.status === 'SUCCESS') { C.del = null; toast('Visit deleted', 'ok'); load(true); return; }
+      D.err = rejText(r || {});
+    } catch (e) { D.err = e.message; }
+    D.busy = false; renderPage(true);
+  }
+
+  /* ---------- PTP follow-ups tab ---------- */
+  function ptpPage() {
+    if (C.err && !C.ptp) return `<div class="empty"><b>Could not load</b>${esc(C.err)}<br><br><button class="ap-btn" data-cv="reload">Try again</button></div>`;
+    if (!C.ptp) return '<div class="ap-load">Loading…</div>';
+    const R = C.ptp;
+    const list = R.length ? `<div class="ap-tw"><table class="ap-t cv-t cv-p"><thead><tr><th>Party</th><th>Promised for</th><th class="cv-r">Days overdue</th><th>Promise taken</th><th>Remark</th><th>Last visit</th></tr></thead><tbody>
+      ${R.map((r) => `<tr><td><button class="cv-lnk" data-cv="pf" data-id="${r.party_id}" data-n="${esc(r.party)}"><b>${esc(r.party)}</b></button><small>${esc([r.branch, r.location].filter(Boolean).join(' · '))}</small></td>
+        <td>${esc(fd(r.ptp_date))}</td>
+        <td class="cv-r"><span class="cv-k ${r.days_overdue > 0 ? 'cv-no' : 'cv-got'}">${r.days_overdue > 0 ? r.days_overdue + ' day' + (r.days_overdue === 1 ? '' : 's') : 'Due today'}</span></td>
+        <td>${esc(fd(r.ptp_set_on))}<small>${esc(r.ptp_collector_name || '')}</small></td>
+        <td>${esc(r.ptp_remark || '') || '<span class="ap-mut">—</span>'}</td>
+        <td>${esc(fd(r.last_visit_date))} · ${r.last_status === 'received' ? '<span class="cv-k cv-got">Received</span>' : '<span class="cv-k cv-no">Not received</span>'}<small>${esc(r.last_collector_name || '')}${r.last_reason_code ? ' · ' + esc(r.last_reason_code) : ''}</small></td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="ap-empty">No promises are due or overdue.</div>';
+    return `<div class="ap-card"><h3>Promise-to-pay follow-ups <span class="ap-count mo-count">${R.length}</span></h3>
+      <p class="cv-dtxt">Parties whose promised date has come and who have not paid since. Click a party to see all its visits.</p>${list}</div>`;
   }
 
   function page() {
     if (!allowed()) return '<div class="empty"><b>No access</b>Only Admin and the collection team can see collection visits.</div>';
     range();
-    if (C.err && !C.data) return `<div class="empty"><b>Could not load</b>${esc(C.err)}<br><br><button class="ap-btn" data-cv="reload">Try again</button></div>`;
-    if (!C.data) return '<div class="ap-load">Loading…</div>';
-    const R = rows(), got = R.filter((r) => r.result === 'received'), total = got.reduce((s, r) => s + Number(r.amount || 0), 0);
-    const byMode = {}; got.forEach((r) => { byMode[r.mode] = (byMode[r.mode] || 0) + Number(r.amount || 0); });
-    const per = {}; R.forEach((r) => { const p = per[r.emp] || (per[r.emp] = { name: r.name, v: 0, g: 0, a: 0, days: new Set() }); p.v++; p.days.add(r.d); if (r.result === 'received') { p.g++; p.a += Number(r.amount || 0); } });
-    const tiles = `<div class="cv-tiles">
-      <div class="cv-tile"><small>Visits</small><b>${R.length}</b></div>
-      <div class="cv-tile"><small>Payment received</small><b>${got.length}</b></div>
-      <div class="cv-tile"><small>Not received</small><b>${R.length - got.length}</b></div>
-      <div class="cv-tile cv-tile-w"><small>Amount collected</small><b>${rs(total)}</b><span>${Object.keys(byMode).map((m) => esc(m) + ' ' + rs(byMode[m])).join(' · ') || '—'}</span></div></div>`;
-    const people = Object.keys(per).length ? `<div class="ap-card"><h3>By collector</h3><div class="ap-tw"><table class="ap-t"><thead><tr><th>Collector</th><th>Days out</th><th>Visits</th><th>Received</th><th class="cv-r">Amount</th></tr></thead><tbody>
-      ${Object.keys(per).map((k) => per[k]).sort((a, b) => b.a - a.a).map((p) => `<tr><td><b>${esc(p.name)}</b></td><td>${p.days.size}</td><td>${p.v}</td><td>${p.g}</td><td class="cv-r"><b>${rs(p.a)}</b></td></tr>`).join('')}
-      </tbody></table></div></div>` : '';
-    const list = R.length ? `<div class="ap-tw"><table class="ap-t cv-t"><thead><tr><th>When</th><th>Collector</th><th>Party</th><th>Payment</th><th class="cv-r">Amount</th><th>Photo</th><th>Location</th></tr></thead><tbody>
-      ${R.map((r) => `<tr><td>${ft(r.at)}${r.offline ? '<small>sent later (no signal)</small>' : ''}</td><td>${esc(r.name)}</td>
-        <td><b>${esc(r.party)}</b>${r.place ? `<small>${esc(r.place)}</small>` : ''}</td>
-        <td>${r.result === 'received' ? `<span class="cv-k cv-got">Received</span><small>${esc(r.mode)} · ${r.invoice === 'part' ? 'Part' : 'Full'} invoice</small>` : `<span class="cv-k cv-no">Not received</span><small>${esc(r.reason || '')}</small>`}</td>
-        <td class="cv-r">${r.result === 'received' ? '<b>' + rs(r.amount) + '</b>' : '<span class="ap-mut">—</span>'}</td>
-        <td><a class="cv-ph" href="${esc(r.photo)}" target="_blank" rel="noopener"><img src="${esc(r.photo)}" alt="Shop photo, ${esc(r.party)}" loading="lazy"></a>${r.src === 'gallery' ? '<small class="mo-warn">from gallery</small>' : ''}</td>
-        <td>${r.lat != null ? `<a class="ap-btn ap-sm" href="https://www.google.com/maps?q=${r.lat},${r.lng}" target="_blank" rel="noopener">Map</a><small>±${r.acc || '?'} m</small>` : '<span class="mo-warn">No location</span>'}</td></tr>`).join('')}
-      </tbody></table></div>` : '<div class="ap-empty">No visits for these filters.</div>';
-    const coll = (C.data.collectors || []);
-    return `<div class="ap">
-      <div class="ap-card cv-filt">
-        <label>From<input type="date" id="cvFrom" value="${esc(C.from)}" max="${esc(C.data.today)}"></label>
-        <label>To<input type="date" id="cvTo" value="${esc(C.to)}" max="${esc(C.data.today)}"></label>
-        <label>Collector<select id="cvEmp"><option value="">All</option>${coll.map((e) => `<option value="${esc(e.id)}" ${e.id === C.emp ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label>
-        <label>Payment<select id="cvRes"><option value="">All</option><option value="received" ${C.res === 'received' ? 'selected' : ''}>Received</option><option value="not_received" ${C.res === 'not_received' ? 'selected' : ''}>Not received</option></select></label>
-        <label class="cv-grow">Search<input type="search" id="cvQ" placeholder="Party or area" value="${esc(C.q)}"></label>
+    const tabs = `<div class="cv-tabs" role="tablist"><button type="button" role="tab" data-cv="tab" data-t="visits" class="${C.tab === 'visits' ? 'on' : ''}" aria-selected="${C.tab === 'visits'}">Visits</button>
+      <button type="button" role="tab" data-cv="tab" data-t="ptp" class="${C.tab === 'ptp' ? 'on' : ''}" aria-selected="${C.tab === 'ptp'}">PTP follow-ups${C.ptp && C.ptp.length ? ` <span class="ap-count">${C.ptp.length}</span>` : ''}</button></div>`;
+    if (C.tab === 'ptp') return `<div class="ap">${tabs}${ptpPage()}</div>`;
+    const colls = Object.keys(C.colls).sort((a, b) => String(C.colls[a]).localeCompare(String(C.colls[b])));
+    if (C.emp && colls.indexOf(C.emp) < 0) colls.push(C.emp);
+    const filt = `<div class="ap-card cv-filt">
+        <label>From<input type="date" id="cvFrom" value="${esc(C.from)}" max="${esc(C.today)}"></label>
+        <label>To<input type="date" id="cvTo" value="${esc(C.to)}" max="${esc(C.today)}"></label>
+        <label>Collector<select id="cvEmp"><option value="">All</option>${colls.map((id) => `<option value="${esc(id)}" ${id === C.emp ? 'selected' : ''}>${esc(C.colls[id] || id)}</option>`).join('')}</select></label>
+        <label>Status<select id="cvRes"><option value="">All</option><option value="received" ${C.res === 'received' ? 'selected' : ''}>Received</option><option value="not_received" ${C.res === 'not_received' ? 'selected' : ''}>Not received</option></select></label>
+        <div class="cv-grow cv-pw"><label>Party${C.party ? `<span class="cv-chipx">${esc(C.party.name)} <button type="button" data-cv="partyclear" aria-label="Remove party filter">✕</button></span>`
+          : '<input type="search" id="cvPq" placeholder="Type to find a party" autocomplete="off">'}</label><div id="cvPl" class="cv-pl" hidden></div></div>
         <button class="ap-btn" data-cv="csv">Download CSV</button>
-      </div>
-      ${tiles}${people}
-      <div class="ap-card"><h3>Visits <span class="ap-count mo-count">${R.length}</span></h3>${list}</div></div>`;
+      </div>`;
+    return `<div class="ap">${tabs}${filt}${C.err && C.data ? `<div class="ap-empty">Could not refresh: ${esc(C.err)} <button class="ap-btn ap-sm" data-cv="reload">Try again</button></div>` : ''}${visitsPage()}</div>`;
   }
 
-  function csv() {
-    const R = rows(), h = ['Date', 'Time', 'Collector', 'Party', 'Party location', 'Payment', 'Mode', 'Amount', 'Invoice', 'Reason', 'Photo', 'Latitude', 'Longitude', 'Sent later'];
+  /* ---------- CSV (all pages of the current filter) ---------- */
+  async function csv() {
+    toast('Preparing the file…', 'ok');
+    let rows = [], off = 0, total = 0;
+    try {
+      do {
+        const r = chk(await gas('webColReport', C.from, C.to, C.emp, C.party ? C.party.id : '', C.res, 2000, off));
+        total = Number(r.total || 0); const g = r.rows || []; rows = rows.concat(g); off += 2000; if (!g.length) break;
+      } while (off < total && off < 40000);
+    } catch (e) { toast(e.message, 'err'); return; }
+    const h = ['Date', 'Time', 'Collector', 'Party', 'Status', 'Mode', 'Amount', 'Full / part', 'Reason', 'PTP date', 'Invoices', 'Shop photo', 'Cheque photo'];
     const t = (x) => new Date(x).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true });
-    const lines = [h].concat(R.map((r) => [r.d, t(r.at), r.name, r.party, r.place || '', r.result === 'received' ? 'Received' : 'Not received', r.mode || '', r.amount == null ? '' : r.amount,
-      r.invoice === 'part' ? 'Part' : r.invoice === 'full' ? 'Full' : '', r.reason || '', r.photo, r.lat == null ? '' : r.lat, r.lng == null ? '' : r.lng, r.offline ? 'Yes' : '']));
+    const lines = [h].concat(rows.map((r) => [r.visit_date, t(when(r)), r.collector_name || r.collector_id, r.party, r.status === 'received' ? 'Received' : 'Not received', MODE[r.payment_mode] || r.payment_mode || '',
+      r.amount == null ? '' : r.amount, r.full_or_part === 'part' ? 'Part' : r.full_or_part === 'full' ? 'Full' : '', r.reason || '', r.ptp_date || '',
+      (r.invoices || []).map((i) => (i.invoice_no || '') + (i.invoice_date ? ' ' + i.invoice_date : '') + ' ' + (i.invoice_amount == null ? '' : i.invoice_amount)).join('; '), r.has_shop_photo ? 'Yes' : 'No', r.has_cheque_photo ? 'Yes' : 'No']));
     const s = lines.map((l) => l.map((v) => { v = String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + s], { type: 'text/csv' })); a.download = 'Collection visits ' + C.from + ' to ' + C.to + '.csv'; a.click();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + s], { type: 'text/csv' })); a.download = 'Collection visits ' + C.from + ' to ' + C.to + '.csv'; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    if (rows.length < total) toast('Only the first ' + rows.length + ' of ' + total + ' rows were exported. Narrow the dates.', 'err');
   }
 
+  /* ---------- events ---------- */
   const CEN = $('#center');
+  const reset = () => { C.page = 0; C.fix = null; C.del = null; };
   CEN.addEventListener('click', (ev) => {
     if (S.page !== 'collections') return;
+    const pi = ev.target.closest('[data-pi]');
+    if (pi) { C.party = C.pres[+pi.dataset.pi] || null; reset(); load(true); return; }
     const b = ev.target.closest('[data-cv]'); if (!b) return;
-    if (b.dataset.cv === 'reload') { C.err = ''; load(); }
-    if (b.dataset.cv === 'csv') csv();
+    const a = b.dataset.cv;
+    if (a === 'reload') { C.err = ''; load(); }
+    else if (a === 'csv') csv();
+    else if (a === 'tab') { if (C.tab !== b.dataset.t) { C.tab = b.dataset.t; C.err = ''; load(); } }
+    else if (a === 'pf') { C.party = { id: b.dataset.id, name: b.dataset.n }; C.tab = 'visits'; reset(); load(); }
+    else if (a === 'cf') { C.emp = b.dataset.id; reset(); load(true); }
+    else if (a === 'partyclear') { C.party = null; reset(); load(true); }
+    else if (a === 'prev') { if (C.page > 0) { C.page--; load(true); } }
+    else if (a === 'next') { C.page++; load(true); }
+    else if (a === 'photo') { signPhoto(b.dataset.id, b.dataset.k).then((u) => { if (u) window.open(u, '_blank', 'noopener'); else toast('Photo viewing is not switched on yet.', 'err'); }).catch((e) => toast(e.message, 'err')); }
+    else if (!isAdmin()) return;
+    else if (a === 'fix') { const o = ROW(b.dataset.id); if (o) { C.del = null; C.fix = { row: o, v: Object.assign(orig(o), { large_amount_confirmed: '', invoices_mismatch_confirmed: '' }), note: '', err: '', busy: false }; renderPage(true); const c = $('.cv-fixc'); if (c) c.scrollIntoView({ block: 'center' }); } }
+    else if (a === 'del') { const o = ROW(b.dataset.id); if (o) { C.fix = null; C.del = { row: o, note: '', err: '', busy: false }; renderPage(true); const c = $('.cv-fixc'); if (c) c.scrollIntoView({ block: 'center' }); } }
+    else if (a === 'fixno') { C.fix = null; renderPage(true); }
+    else if (a === 'delno') { C.del = null; renderPage(true); }
+    else if (a === 'fixgo') fixGo();
+    else if (a === 'delgo') delGo();
   });
   CEN.addEventListener('change', (ev) => {
     if (S.page !== 'collections') return;
@@ -109,21 +263,38 @@
     if (id === 'cvFrom' || id === 'cvTo') {
       if (id === 'cvFrom') C.from = v; else C.to = v;
       if (C.from && C.to && C.from > C.to) { toast('From date is after To date', 'err'); return; }
-      if (C.from && C.to) load(true);
+      if (C.from && C.to && (Date.parse(C.to) - Date.parse(C.from)) / 864e5 > 366) { toast('Pick at most 366 days', 'err'); return; }
+      if (C.from && C.to) { reset(); load(true); }
     }
-    if (id === 'cvEmp') { C.emp = v; renderPage(true); }
-    if (id === 'cvRes') { C.res = v; renderPage(true); }
+    if (id === 'cvEmp') { C.emp = v; reset(); load(true); }
+    if (id === 'cvRes') { C.res = v; reset(); load(true); }
   });
   CEN.addEventListener('input', (ev) => {
-    if (S.page !== 'collections' || ev.target.id !== 'cvQ') return;
-    C.q = ev.target.value; clearTimeout(C.t);
-    C.t = setTimeout(() => { renderPage(true); const i = $('#cvQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250);
+    if (S.page !== 'collections') return;
+    const t = ev.target;
+    if (t.dataset && t.dataset.fx && C.fix) { C.fix.v[t.dataset.fx] = t.value; return; }
+    if (t.id === 'cvFxNote' && C.fix) { C.fix.note = t.value; return; }
+    if (t.id === 'cvDelNote' && C.del) { C.del.note = t.value; return; }
+    if (t.id !== 'cvPq') return;
+    const q = t.value.trim(); clearTimeout(C.pt);
+    C.pt = setTimeout(async () => {
+      const box = $('#cvPl'); if (!box) return;
+      if (!q) { box.hidden = true; return; }
+      const n = ++C.pseq;
+      try {
+        const r = chk(await gas('webColParties', q, 10)); if (n !== C.pseq) return;
+        C.pres = r.rows || [];
+        box.innerHTML = C.pres.length ? C.pres.map((p, i) => `<button type="button" data-pi="${i}"><b>${esc(p.name)}</b><small>${esc([p.branch, p.location].filter(Boolean).join(' · '))}</small></button>`).join('') : '<div class="cv-hint">No party found.</div>';
+      } catch (e) { box.innerHTML = '<div class="cv-hint">' + esc(e.message) + '</div>'; }
+      box.hidden = false;
+    }, 250);
   });
+  C.pseq = 0;
 
   (function wait(n) {
     const u = StafflyAPI.user && StafflyAPI.user();
     if (u && u.token && S.today) {
-      gas('webCollMe').then((m) => { C.me = m; if (allowed()) { document.body.classList.add('coll-mode'); buildNav(); } }).catch(() => {});
+      gas('webColMe').then((m) => { C.me = m; if (allowed()) { document.body.classList.add('coll-mode'); buildNav(); } }).catch(() => {});
     } else if (n < 240) setTimeout(() => wait(n + 1), 500);
   })(0);
 })();
