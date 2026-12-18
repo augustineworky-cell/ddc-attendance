@@ -1,5 +1,7 @@
 /* Collection visits page (dash/js/collections.js). Reuses the approvals (ap-*) styles. */
 body.emp-mode.coll-mode #nav{display:block!important}
+/* v109: employee login lands on "My attendance" (calendar focus) which slides the side menu off-screen; violet.css also hides the Menu button for employees, so collection viewers (Supriya) could never reach Collection visits. Bring the Menu button back for them. */
+body.emp-mode.coll-mode:not(.brm) #menuBtn,body.emp-mode.appr-mode:not(.brm) #menuBtn{display:inline-flex!important}
 .cv-filt{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
 .cv-filt label{display:grid;gap:6px;font:600 11px var(--k-sans);letter-spacing:.08em;text-transform:uppercase;color:var(--k-mut2)}
 .cv-filt input,.cv-filt select{font:500 14px var(--k-sans);letter-spacing:0;text-transform:none;color:var(--k-ink);background:var(--k-input);border:1px solid var(--k-line2);border-radius:11px;padding:9px 12px;color-scheme:light}
