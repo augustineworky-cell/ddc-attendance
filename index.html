@@ -2,9 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script>/* v107 festival looks (India time), each switches itself off: Diwali until end of 8 Nov, Chhath 9-16 Nov. Preview: ?theme=diwali|chhath
-   v108 Doom: login-only video look, between DOOM_START and DOOM_END (both days included, India time). Preview: ?theme=doom
-   Kill switch: set DOOM_ENABLED=false (also turns the preview off). Doom is added ON TOP of any other festival class, never instead of it; doom.css only touches #loginView, so doom wins on login and the other look stays everywhere else. */(function(){const DOOM_ENABLED=true,DOOM_START='2026-12-17',DOOM_END='2027-01-02';var n=Date.now(),c=document.documentElement.classList,q=(location.search.match(/[?&]theme=(\w+)/)||[])[1];if(DOOM_ENABLED&&(q==='doom'||(n>=Date.parse(DOOM_START+'T00:00:00+05:30')&&n<Date.parse(DOOM_END+'T00:00:00+05:30')+864e5)))c.add('doom');if(q==='doom')return;if(q==='diwali'||q==='chhath'){c.add(q);return;}if(n>=Date.parse('2026-11-04T00:00:00+05:30')&&n<Date.parse('2026-11-09T00:00:00+05:30'))c.add('diwali');else if(n>=Date.parse('2026-11-09T00:00:00+05:30')&&n<Date.parse('2026-11-17T00:00:00+05:30'))c.add('chhath');})();</script>
+  <script>/* Festival looks (India time): Diwali and Chhath. Login clip: set LOGIN_CLIP=false to switch it off. */(function(){const LOGIN_CLIP=true;var n=Date.now(),c=document.documentElement.classList,q=(location.search.match(/[?&]theme=(\w+)/)||[])[1];if(LOGIN_CLIP)c.add('lclip');if(q==='diwali'||q==='chhath'){c.add(q);return;}if(n>=Date.parse('2026-11-04T00:00:00+05:30')&&n<Date.parse('2026-11-09T00:00:00+05:30'))c.add('diwali');else if(n>=Date.parse('2026-11-09T00:00:00+05:30')&&n<Date.parse('2026-11-17T00:00:00+05:30'))c.add('chhath');})();</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <script>
   /* v61: Staffly is employee-only. Admin screens live in the dashboard.
@@ -85,10 +83,10 @@
   <link rel="stylesheet" href="/dash/css/tokens.css?v=2">
   <link rel="stylesheet" href="theme-mono-mobile.css?v=4">
   <link rel="stylesheet" href="morons-app.css?v=2">
-  <link rel="stylesheet" href="collection-app.css?v=3">
+  <link rel="stylesheet" href="collection-app.css?v=4">
   <link rel="stylesheet" href="diwali.css?v=1">
   <link rel="stylesheet" href="chhath.css?v=1">
-  <link rel="stylesheet" href="doom.css?v=1">
+  <link rel="stylesheet" href="login-clip.css?v=1">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Hindi&display=swap&text=%E0%A4%9B%E0%A4%A0%E0%A4%AA%E0%A5%82%E0%A4%9C%E0%A4%BE%E0%A4%95%E0%A5%80%E0%A4%B6%E0%A5%81%E0%A4%AD%E0%A4%95%E0%A4%BE%E0%A4%AE%E0%A4%A8%E0%A4%8F%E0%A4%81%20">
 </head>
 <body>
@@ -310,6 +308,14 @@
             <button type="button" class="quick-login-switch" onclick="showPasswordLogin()">Not you? Log in with ID &amp; password</button>
           </div>
 
+          <!-- COLLECTOR FIRST LOGIN: PIN only; afterwards the quick-login panel above is used -->
+          <div id="collectorPinPanel" class="quick-login-panel" style="display:none;">
+            <label for="collectorPinInput" class="quick-pin-label">Enter your 4-digit PIN</label>
+            <input type="password" id="collectorPinInput" class="quick-pin-input" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" oninput="loginCollectorPin()">
+            <div id="collectorPinError" class="error-msg" style="display:none;"></div>
+            <button type="button" class="quick-login-switch" onclick="showPasswordLogin()">← Back</button>
+          </div>
+
           <!-- PASSWORD LOGIN -->
           <div id="passwordLoginPanel">
             <p class="password-login-instructions">Enter your Employee ID and password</p>
@@ -332,6 +338,8 @@
             <button type="button" id="loginBtn" class="btn-primary-mobile">
               Sign In to Portal <i class="fas fa-arrow-right ms-2"></i>
             </button>
+
+            <button type="button" class="quick-login-switch" onclick="showCollectorPin()">Payment collector? Log in with PIN</button>
 
             <button type="button" id="backToQuickLogin" class="quick-login-switch" onclick="refreshLoginMode()" style="display:none;">← Back to fingerprint / PIN login</button>
           </div>
@@ -979,16 +987,16 @@
   </script>
 
 
-  <script src="app.js?v=107" defer></script>
+  <script src="app.js?v=109" defer></script>
   <script src="diwali.js?v=2" defer></script>
   <script src="chhath.js?v=3" defer></script>
   <script src="login-stars.js?v=4" defer></script>
-  <script src="doom.js?v=1" defer></script>
+  <script src="login-clip.js?v=2" defer></script>
   <script src="pages.js?v=93" defer></script>
   <script src="/dash/js/mode.js?v=3" defer></script>
   <script src="morons-app.js?v=107" defer></script>
   <script src="guardian.js?v=1" defer></script>
-  <script src="collection-app.js?v=108" defer></script>
+  <script src="collection-app.js?v=111" defer></script>
 
   <!-- PWA: service worker registration + install prompt + update detection -->
   <script>
