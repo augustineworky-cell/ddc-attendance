@@ -2,7 +2,7 @@
 // Caches only the static app shell. Updates install, activate and reload
 // the page automatically — no "Update Now" prompt is ever shown.
 
-const CACHE_NAME = 'staffly-shell-v117';
+const CACHE_NAME = 'staffly-shell-v118';
 
 const SUPABASE_LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
 
@@ -30,10 +30,9 @@ const SHELL_ASSETS = [
   '/collection-app.js',
   '/chhath.js',
   '/chhath.css',
-  '/doom.css',
-  '/doom.js',
-  '/doom-login-poster.jpg',
-  '/doom-logo.jpg',
+  '/login-clip.css',
+  '/login-clip.js',
+  '/staffly-login-mobile-poster.jpg',
   '/collection-app.css',
   '/morons-app.css',
   '/manifest.json',
