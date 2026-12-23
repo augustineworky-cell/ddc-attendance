@@ -2,12 +2,9 @@
 // Caches only the static app shell. Updates install, activate and reload
 // the page automatically — no "Update Now" prompt is ever shown.
 
-const CACHE_NAME = 'staffly-shell-v119';
-
-const SUPABASE_LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+const CACHE_NAME = 'staffly-shell-v113';
 
 const SHELL_ASSETS = [
-  SUPABASE_LIB,
   '/',
   '/index.html',
   '/frame.html',
@@ -30,9 +27,10 @@ const SHELL_ASSETS = [
   '/collection-app.js',
   '/chhath.js',
   '/chhath.css',
-  '/login-clip.css',
-  '/login-clip.js',
-  '/staffly-login-mobile-poster.jpg',
+  '/doom.css',
+  '/doom.js',
+  '/doom-login-poster.jpg',
+  '/doom-logo.jpg',
   '/collection-app.css',
   '/morons-app.css',
   '/manifest.json',
@@ -76,12 +74,6 @@ self.addEventListener('fetch', (event) => {
   // Video (doom-login.mp4): never touch it. Safari/iOS asks for byte ranges and breaks if a cached full
   // response or a cache.put of a 206 is returned, so the browser must handle these requests itself.
   if (url.pathname.toLowerCase().endsWith('.mp4')) return;
-
-  // The Supabase library comes from a CDN; the app cannot start offline without it.
-  if (request.url === SUPABASE_LIB) {
-    event.respondWith(caches.match(SUPABASE_LIB).then((cached) => cached || fetch(request)));
-    return;
-  }
 
   const isDynamic =
     request.method !== 'GET' ||
