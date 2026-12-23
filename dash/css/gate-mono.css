@@ -60,3 +60,8 @@ body .sitegate .err:not(:empty){background:rgba(248,113,113,.1)!important;border
 @media (prefers-reduced-motion:reduce){
   body .sitegate .sg-hero h1 span,body .sitegate .sg-hero p,body .sitegate .sg-feat,body .sitegate .sg-card,body .sitegate .sg-stage{animation:none!important;opacity:1;filter:none;transform:none}
 }
+
+/* login clip behind the PC sign-in */
+body .sitegate .sg-stage video{display:block;width:100%;height:100%;object-fit:cover}
+body .sitegate .sg-veil{background:linear-gradient(90deg,rgba(5,5,5,.92) 0%,rgba(5,5,5,.7) 30%,rgba(5,5,5,.1) 52%,rgba(5,5,5,.15) 68%,rgba(5,5,5,.6) 100%),linear-gradient(0deg,rgba(5,5,5,.75),rgba(5,5,5,0) 30%)}
+body .sitegate .sg-hero p,body .sitegate .sg-feat,body .sitegate .sg-brand{color:#d6d6d6}
