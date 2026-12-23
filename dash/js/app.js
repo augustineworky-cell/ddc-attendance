@@ -31,14 +31,10 @@ function askSitePassword() {
       + '<div class="sg-slot"></div>';
     const slot = w.querySelector('.sg-slot');
     let stopCube = null, closed = false;
-    /* background clip (replaces the 3D cube); reduced motion shows the still photo only */
-    const v = document.createElement('video');
-    v.muted = true; v.loop = true; v.playsInline = true; v.setAttribute('muted', '');
-    v.poster = '/staffly-login-desktop-poster.jpg';
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { v.autoplay = true; v.src = '/staffly-login-desktop.mp4'; }
-    w.querySelector('.sg-stage').appendChild(v);
-    if (v.src) v.play().catch(() => {});
-    stopCube = () => { v.pause(); };
+    const canWebGL = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
+    if (window.innerWidth >= 1100 && canWebGL) {
+      import('/dash/js/gate-cube.js?v=4').then((m) => { if (!closed) stopCube = m.startCube(w.querySelector('.sg-stage')); }).catch(() => { /* no cube: the login still works */ });
+    }
     const logo = '<div class="sg-logo"><img src="/dash/img/staffly-icon.png" alt="Staffly"></div>';
     const foot = '<p class="sg-foot">DCC Supply Chain &amp; Distribution LLP<br>Authorised staff only</p>';
     const finish = () => { closed = true; if (stopCube) { try { stopCube(); } catch (e) {} } w.remove(); resolve(); };
