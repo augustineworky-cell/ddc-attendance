@@ -29,7 +29,7 @@
   const uuid4 = () => (crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)));
   const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
   const newForm = () => ({ uuid: uuid4(), type: 'customer', status: '', party: null, addingNew: false, q: '', npName: '', npBranch: '', npLoc: '', reason: '', remark: '', ptp: '',
-    mode: '', amount: '', fop: '', invoices: [], chequeNo: '', chequeDate: '', chkDate: false, chkSig: false, chkCo: false,
+    mode: '', amount: '', fop: '', invoices: [], chequeNo: '', chequeDate: '', chkDate: false, chkSig: false, chkCo: false, chkWords: false, chkNoOver: false,
     shop: null, shopSrc: 'camera', shopDirty: false, cheque: null, chequeSrc: 'camera', chequeDirty: false, largeOk: false, mismatchOk: false, ask: '', fromQ: false });
   const invTotal = (f) => f.invoices.reduce((s, r) => s + (Number(r.amt) || 0), 0);
 
@@ -92,7 +92,9 @@
     ST.user = u; ST.me = null; ST.visits = []; showMenu(false); close();
     if (!u || !tok()) return;
     addMenu();
-    try { ST.me = await rpc('col_me'); } catch (e) { ST.me = null; }
+    const meKey = 'staffly_col_me_' + u; // remembered so the menu still shows when the app opens with no signal
+    try { ST.me = await rpc('col_me'); try { localStorage.setItem(meKey, JSON.stringify(ST.me)); } catch (e) {} }
+    catch (e) { try { ST.me = isNet(e) ? JSON.parse(localStorage.getItem(meKey)) : null; } catch (x) { ST.me = null; } }
     if (enabled()) { showMenu(true); flush(); }
   }, 1500);
 
@@ -209,7 +211,9 @@
           <label class="cv-l" for="cvChqDate">Cheque date<input id="cvChqDate" class="cv-in" type="date" value="${esc(f.chequeDate)}"></label>
           <div class="cv-chks"><label class="cv-chk"><input type="checkbox" data-chk="chkDate"${f.chkDate ? ' checked' : ''}><span>Date on the cheque is correct</span></label>
           <label class="cv-chk"><input type="checkbox" data-chk="chkSig"${f.chkSig ? ' checked' : ''}><span>Signature is there</span></label>
-          <label class="cv-chk"><input type="checkbox" data-chk="chkCo"${f.chkCo ? ' checked' : ''}><span>Company name is correct</span></label></div>
+          <label class="cv-chk"><input type="checkbox" data-chk="chkCo"${f.chkCo ? ' checked' : ''}><span>Company name is correct</span></label>
+          <label class="cv-chk"><input type="checkbox" data-chk="chkWords"${f.chkWords ? ' checked' : ''}><span>Amount in words and figures matches</span></label>
+          <label class="cv-chk"><input type="checkbox" data-chk="chkNoOver"${f.chkNoOver ? ' checked' : ''}><span>No overwriting on the cheque</span></label></div>
           ${photoBlock(f, 'cheque', 'Photo of the cheque', 'Take a photo of the cheque')}</div>` : ''}
         ${no ? `<div class="cv-l">Why not received</div>
           ${rl.length ? `<div class="mo-chips cv-quick cv-reasons">${rl.map((r) => `<button type="button" data-r="${esc(r.code)}" class="${f.reason === r.code ? 'on' : ''}">${esc(r.label)}</button>`).join('')}</div>` : ''}
@@ -284,7 +288,7 @@
         if (!f.chequeNo.trim()) return 'Write the cheque number.';
         if (!f.chequeDate) return 'Pick the cheque date.';
         if (!f.cheque) return 'Take a photo of the cheque.';
-        if (!(f.chkDate && f.chkSig && f.chkCo)) return 'Tick all three cheque checks.';
+        if (!(f.chkDate && f.chkSig && f.chkCo && f.chkWords && f.chkNoOver)) return 'Tick all five cheque checks.';
       }
     } else {
       if (rl.length ? !f.reason : !f.remark.trim()) return rl.length ? 'Pick why the payment was not received.' : 'Write why the payment was not received.';
@@ -311,7 +315,7 @@
     const it = old || { uuid: f.uuid, emp: ST.user, created_at: new Date().toISOString() };
     const inv = got ? f.invoices.filter((r) => r.no.trim() || r.date || r.amt).map((r) => ({ invoice_no: r.no.trim(), invoice_date: r.date || null, invoice_amount: Number(r.amt) })) : [];
     const pay = got ? { payment_mode: f.mode, amount: amt, full_or_part: f.fop, large_amount_confirmed: amt > LARGE && f.largeOk, invoices_mismatch_confirmed: Math.round(invTotal(f) * 100) > Math.round(amt * 100) && f.mismatchOk } : null;
-    if (chq) Object.assign(pay, { cheque_no: f.chequeNo.trim(), cheque_date: f.chequeDate, chk_date_ok: f.chkDate, chk_signature_ok: f.chkSig, chk_company_ok: f.chkCo });
+    if (chq) Object.assign(pay, { cheque_no: f.chequeNo.trim(), cheque_date: f.chequeDate, chk_date_ok: f.chkDate, chk_signature_ok: f.chkSig, chk_company_ok: f.chkCo, chk_words_figures_ok: f.chkWords, chk_no_overwriting_ok: f.chkNoOver });
     const rl = ST.reasons || [], rsn = rl.find((r) => r.code === f.reason);
     it.req = { p_visit_type: f.type, p_status: f.status, p_party_id: f.party ? f.party.id : null,
       p_new_party: f.party ? null : { name: f.npName.trim(), branch: f.npBranch, location: f.npLoc.trim() },

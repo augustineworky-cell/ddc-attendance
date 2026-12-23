@@ -1190,6 +1190,15 @@ async function restoreSessionFromStorage() {
     applySessionAndRenderApp(user, true);
   } catch (e) {
     console.warn("Could not restore session:", e);
+    // No signal is not a bad session: keep the collector signed in so visits can
+    // still be saved on the phone. The server checks the token again on every call.
+    const noSignal = !navigator.onLine || /Failed to fetch|NetworkError|Load failed|network/i.test(String((e && e.message) || e));
+    let kept = null;
+    try { kept = JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY)); } catch (x) {}
+    if (noSignal && kept && kept.token) {
+      applySessionAndRenderApp(kept, false);
+      return;
+    }
     localStorage.removeItem(SESSION_STORAGE_KEY);
     applySessionUI(false);
   }
