@@ -310,6 +310,14 @@
             <button type="button" class="quick-login-switch" onclick="showPasswordLogin()">Not you? Log in with ID &amp; password</button>
           </div>
 
+          <!-- COLLECTOR FIRST LOGIN: PIN only; afterwards the quick-login panel above is used -->
+          <div id="collectorPinPanel" class="quick-login-panel" style="display:none;">
+            <label for="collectorPinInput" class="quick-pin-label">Enter your 4-digit PIN</label>
+            <input type="password" id="collectorPinInput" class="quick-pin-input" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••" oninput="loginCollectorPin()">
+            <div id="collectorPinError" class="error-msg" style="display:none;"></div>
+            <button type="button" class="quick-login-switch" onclick="showPasswordLogin()">← Back</button>
+          </div>
+
           <!-- PASSWORD LOGIN -->
           <div id="passwordLoginPanel">
             <p class="password-login-instructions">Enter your Employee ID and password</p>
@@ -332,6 +340,8 @@
             <button type="button" id="loginBtn" class="btn-primary-mobile">
               Sign In to Portal <i class="fas fa-arrow-right ms-2"></i>
             </button>
+
+            <button type="button" class="quick-login-switch" onclick="showCollectorPin()">Payment collector? Log in with PIN</button>
 
             <button type="button" id="backToQuickLogin" class="quick-login-switch" onclick="refreshLoginMode()" style="display:none;">← Back to fingerprint / PIN login</button>
           </div>
@@ -979,7 +989,7 @@
   </script>
 
 
-  <script src="app.js?v=108" defer></script>
+  <script src="app.js?v=109" defer></script>
   <script src="diwali.js?v=2" defer></script>
   <script src="chhath.js?v=3" defer></script>
   <script src="login-stars.js?v=4" defer></script>

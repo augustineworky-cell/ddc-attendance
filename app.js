@@ -1507,7 +1507,50 @@ async function loginWithPin() {
   }
 }
 
+// Payment collectors: the first login on a phone needs only their PIN. The phone is then
+// registered to them, so later logins use the normal quick-login PIN screen.
+function showCollectorPin() {
+  document.getElementById('passwordLoginPanel').style.display = 'none';
+  document.getElementById('quickLoginPanel').style.display = 'none';
+  document.getElementById('collectorPinPanel').style.display = '';
+  document.getElementById('collectorPinError').style.display = 'none';
+  const input = document.getElementById('collectorPinInput');
+  input.value = '';
+  setTimeout(() => input.focus(), 50);
+}
+
+async function loginCollectorPin() {
+  const input = document.getElementById('collectorPinInput');
+  const pin = input.value.trim();
+  if (!/^\d{4}$/.test(pin) || input.disabled) return;
+  const showError = (msg) => {
+    const el = document.getElementById('collectorPinError');
+    el.textContent = msg; el.style.display = 'block';
+  };
+  document.getElementById('collectorPinError').style.display = 'none';
+  input.disabled = true;
+  try {
+    const { data, error } = await sbClient.rpc('app_collector_pin_first', { p_pin: pin, p_label: 'Collector phone' });
+    if (error) throw error;
+    input.value = '';
+    if (data && data.status === 'SUCCESS') {
+      saveQuickDevice({ secret: data.device_secret, employee_id: data.employee_id, employee_name: data.employee_name, has_fingerprint: false });
+      document.getElementById('collectorPinPanel').style.display = 'none';
+      await finishLogin(data, showError);
+      return;
+    }
+    showError(data && data.status === 'LOCKED' ? 'Too many wrong PINs. Ask admin.' : 'Wrong PIN, or it was already used on another phone. Ask admin.');
+  } catch (e) {
+    console.warn('Collector PIN login:', e);
+    showError('Could not log in. Check your internet and try again.');
+  } finally {
+    input.disabled = false;
+  }
+}
+
 function showPasswordLogin(message) {
+  const collector = document.getElementById('collectorPinPanel');
+  if (collector) collector.style.display = 'none';
   const quick = document.getElementById('quickLoginPanel');
   const pwd = document.getElementById('passwordLoginPanel');
   const back = document.getElementById('backToQuickLogin');
@@ -1527,6 +1570,8 @@ async function renderQuickLogin(device) {
   const quick = document.getElementById('quickLoginPanel');
   const pwd = document.getElementById('passwordLoginPanel');
   if (!quick || !pwd) return;
+  const collector = document.getElementById('collectorPinPanel');
+  if (collector) collector.style.display = 'none';
   quick.style.display = '';
   pwd.style.display = 'none';
   const nameEl = document.getElementById('quickLoginName');
