@@ -19,10 +19,7 @@
     var wrap = document.querySelector('#loginView .mobile-login-wrapper');
     if (!wrap || wrap.querySelector('.lclip-vid')) return;
 
-    var reduce = false;
-    try { reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
-    var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-    if (reduce || (conn && conn.saveData)) return;   /* poster only (painted by doom.css) */
+    /* plays even when the device has animations or data saving settings on (owner's choice) */   /* poster only (painted by doom.css) */
 
     var v = document.createElement('video');
     v.className = 'lclip-vid';
@@ -49,6 +46,7 @@
       v.removeAttribute('src');
       try { v.load(); } catch (e) {}
       if (v.parentNode) v.parentNode.removeChild(v);
+      console.warn('login clip could not play');
     }
 
     /* loop point: fade out for the last FADE seconds, fade back in once it has restarted */

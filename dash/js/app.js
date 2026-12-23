@@ -35,9 +35,9 @@ function askSitePassword() {
     const v = document.createElement('video');
     v.muted = true; v.loop = true; v.playsInline = true; v.setAttribute('muted', '');
     v.poster = '/staffly-login-desktop-poster.jpg';
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { v.autoplay = true; v.src = '/staffly-login-desktop.mp4'; }
+    v.autoplay = true; v.src = '/staffly-login-desktop.mp4';
     w.querySelector('.sg-stage').appendChild(v);
-    if (v.src) v.play().catch(() => {});
+    v.play().catch(() => {});
     stopCube = () => { v.pause(); };
     const logo = '<div class="sg-logo"><img src="/dash/img/staffly-icon.png" alt="Staffly"></div>';
     const foot = '<p class="sg-foot">DCC Supply Chain &amp; Distribution LLP<br>Authorised staff only</p>';
