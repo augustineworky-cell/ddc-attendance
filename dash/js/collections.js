@@ -78,6 +78,28 @@
     if (r && r.status === 'NO_FILE') throw new Error('The photo file was not found.');
     throw new Error('You cannot open this photo.');
   }
+  /* photo viewer: opens on top of the dashboard, no new tab */
+  function viewPhoto(visitId, kind) {
+    const back = document.activeElement;
+    const o = document.createElement('div');
+    o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', kind + ' photo');
+    o.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:56px 16px 16px';
+    o.innerHTML = '<button type="button" aria-label="Close photo" style="position:absolute;top:12px;right:16px;width:40px;height:40px;border:0;border-radius:50%;background:#fff;color:#111;font-size:24px;cursor:pointer">&times;</button><p style="color:#fff">Loading photo…</p>';
+    const close = () => { o.remove(); document.removeEventListener('keydown', key); if (back && back.focus) back.focus(); };
+    const key = (e) => { if (e.key === 'Escape') close(); };
+    const msg = (t) => { const p = o.querySelector('p'); if (p) p.textContent = t; };
+    o.addEventListener('click', (e) => { if (e.target === o || e.target.closest('button')) close(); });
+    document.addEventListener('keydown', key);
+    document.body.appendChild(o); o.querySelector('button').focus();
+    signPhoto(visitId, kind).then((u) => {
+      const img = new Image();
+      img.alt = kind + ' photo';
+      img.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain;border-radius:10px';
+      img.onload = () => { const p = o.querySelector('p'); if (p) p.replaceWith(img); };
+      img.onerror = () => msg('The photo could not be loaded.');
+      img.src = u;
+    }).catch((e) => msg(e.message));
+  }
   function photoCell(r) {
     const b = (k, has, lbl) => (!has ? '' : PHOTO_SIGNER ? `<button class="ap-btn ap-sm" data-cv="photo" data-id="${r.visit_id}" data-k="${k}">${lbl}</button>`
       : `<span class="cv-pend" aria-disabled="true">${lbl}: photo pending</span>`);
@@ -255,7 +277,7 @@
     else if (a === 'partyclear') { C.party = null; reset(); load(true); }
     else if (a === 'prev') { if (C.page > 0) { C.page--; load(true); } }
     else if (a === 'next') { C.page++; load(true); }
-    else if (a === 'photo') { const w = window.open('', '_blank'); signPhoto(b.dataset.id, b.dataset.k).then((u) => { if (w) { w.opener = null; w.location = u; } else window.location = u; }).catch((e) => { if (w) w.close(); toast(e.message, 'err'); }); }
+    else if (a === 'photo') viewPhoto(b.dataset.id, b.dataset.k);
     else if (!isAdmin()) return;
     else if (a === 'fix') { const o = ROW(b.dataset.id); if (o) { C.del = null; C.fix = { row: o, v: Object.assign(orig(o), { large_amount_confirmed: '', invoices_mismatch_confirmed: '' }), note: '', err: '', busy: false }; renderPage(true); const c = $('.cv-fixc'); if (c) c.scrollIntoView({ block: 'center' }); } }
     else if (a === 'del') { const o = ROW(b.dataset.id); if (o) { C.fix = null; C.del = { row: o, note: '', err: '', busy: false }; renderPage(true); const c = $('.cv-fixc'); if (c) c.scrollIntoView({ block: 'center' }); } }
