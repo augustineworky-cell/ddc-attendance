@@ -7,8 +7,8 @@
   'use strict';
   if (typeof sbClient === 'undefined' || !sbClient) return;
 
-  const COL_ENABLED_FOR = ['EMP101']; // empty array = everyone. While limited, other users see no menu.
-  const COL_DEBUG = true; // true = show the real code and detail on every REJECTED response
+  const COL_ENABLED_FOR = ['EMP101', 'DCC245', 'DCC246', 'DCC247']; // empty array = everyone. While limited, other users see no menu.
+  const COL_DEBUG = false; // true = show the real code and detail on every REJECTED response
   const LARGE = 500000; // above this the collector must confirm "Are you sure?"
   const MAX_AGE = 7 * 864e5; // the server drops visits older than 7 days
   const MODES = [['cash', 'Cash'], ['cheque_dd', 'Cheque/DD'], ['paytm', 'Paytm'], ['online', 'Online'], ['other', 'Other']];

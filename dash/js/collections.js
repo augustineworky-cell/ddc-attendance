@@ -8,7 +8,7 @@
    * When the function is deployed: set PHOTO_SIGNER and finish signPhoto() below. Nothing else in this file changes. */
   const PHOTO_SIGNER = 'https://bpwpxhsdmbkymhpjsfej.supabase.co/functions/v1/col-photo-sign';
   const PAGE = 100;
-  const C = { me: null, data: null, ptp: null, tab: 'visits', err: '', from: '', to: '', today: '', emp: '', res: '', party: null, pres: [], page: 0, colls: {}, fix: null, del: null, seq: 0 };
+  const C = { me: null, data: null, ptp: null, tab: 'visits', err: '', from: '', to: '', today: '', emp: '', res: '', party: null, pres: [], page: 0, colls: { DCC245: 'Ajeet', DCC246: 'Naveen', DCC247: 'Yogesh' }, fix: null, del: null, seq: 0 };
   S.cv = C;
 
   TITLES.collections = ['Collection visits', 'Payment visits by the field collectors: party, amount, mode, photos and promise-to-pay follow-ups'];
