@@ -21,8 +21,26 @@
     if (allowed() && !NAV.some((x) => x[0] === 'collections')) NAV = NAV.concat([['collections', 'Collection visits']]);
     _buildNav();
   };
+  /* Layout and table styles for this page: full width, side panels hidden. */
+  document.head.insertAdjacentHTML('beforeend', `<style>
+  body.cv-full .grid{grid-template-columns:minmax(0,1fr)!important}body.cv-full .grid>.filt,body.cv-full .grid>.listcard{display:none!important}
+  .cv2-tiles{display:grid;grid-template-columns:2fr 1.4fr 1fr 1fr;border:1px solid rgba(128,128,128,.22);border-radius:14px;margin:12px 0}
+  .cv2-tile{padding:12px 16px}.cv2-tile+.cv2-tile{border-left:1px solid rgba(128,128,128,.22)}
+  .cv2-tile span,.cv2-tile small{display:block;font-size:12px;opacity:.65}.cv2-tile b{font-size:24px;font-variant-numeric:tabular-nums}
+  .cv2-wrap{overflow:auto;max-height:68vh}.cv2{width:100%;border-collapse:collapse;font-size:13.5px;text-align:left}
+  .cv2 thead th{position:sticky;top:0;z-index:2;background:Canvas;color:CanvasText;text-align:left;padding:8px 12px;font-size:12px}
+  .cv2 td{padding:8px 12px;border-top:1px solid rgba(128,128,128,.16);vertical-align:middle}.cv2 small{display:block;font-size:11.5px;opacity:.65}
+  .cv2-group th{text-align:left;padding:8px 12px;background:rgba(128,128,128,.1)}.cv2-group span{margin-right:12px}.cv2-group em{margin-left:12px;font-style:normal;font-weight:400;opacity:.7}
+  .cv2 tbody tr:not(.cv2-group):hover{background:rgba(128,128,128,.06)}.cv2-ok td:first-child{box-shadow:inset 3px 0 0 #1f9d55}
+  .cv2-pay{white-space:nowrap}.cv2-amt{color:#1f9d55;font-size:15px}.cv2-no{color:#c0392b}.cv2-note{width:40%}
+  .cv2-tag{display:inline-block;margin-left:6px;padding:1px 8px;border:1px solid rgba(128,128,128,.35);border-radius:99px;font-size:11px}
+  .cv2-act{white-space:nowrap;text-align:right}.cv2-del{border:0;background:none;color:#c0392b;margin-left:10px;cursor:pointer;font:inherit;font-size:12px}
+  @media(max-width:700px){.cv2-tiles{grid-template-columns:1fr 1fr}.cv2-wrap{max-height:none}.cv2 thead{display:none}.cv2,.cv2 tbody,.cv2 tr,.cv2 th{display:block}
+  .cv2 tbody tr:not(.cv2-group){display:grid;grid-template-columns:1fr auto;border-top:1px solid rgba(128,128,128,.2)}.cv2 td{border:0;width:auto;padding:5px 12px}.cv2-pay{text-align:right}}
+  </style>`);
   const _renderPage = renderPage;
   renderPage = function (soft) {
+    document.body.classList.toggle('cv-full', S.page === 'collections');
     if (S.page !== 'collections') return _renderPage(soft);
     const c = $('#center'); c.classList.remove('leaving');
     c.innerHTML = page();
@@ -30,7 +48,7 @@
   };
   PAGES.collections = () => page();
   const _go = go;
-  go = function (p) { _go(p); if (p === 'collections') load(); };
+  go = function (p) { _go(p); document.body.classList.toggle('cv-full', p === 'collections'); if (p === 'collections') load(); };
 
   const MODE = { cash: 'Cash', cheque_dd: 'Cheque/DD', paytm: 'Paytm', online: 'Online', other: 'Other' };
   const TYPE = { customer: 'Customer', head_office: 'Head office', branch_office: 'Branch office' };
@@ -112,26 +130,38 @@
     if (C.err && !C.data) return `<div class="empty"><b>Could not load</b>${esc(C.err)}<br><br><button class="ap-btn" data-cv="reload">Try again</button></div>`;
     if (!C.data) return '<div class="ap-load">Loading…</div>';
     const D = C.data, R = D.rows || [], total = Number(D.total || 0), from = total ? C.page * PAGE + 1 : 0, to = C.page * PAGE + R.length, pages = Math.max(1, Math.ceil(total / PAGE));
-    const tiles = `<div class="cv-tiles">
-      <div class="cv-tile"><small>Visits</small><b>${total}</b></div>
-      <div class="cv-tile"><small>Showing</small><b>${from}–${to}</b></div>
-      <div class="cv-tile"><small>Dates</small><b class="cv-sm">${esc(fd(D.from))} – ${esc(fd(D.to))}</b></div>
-      <div class="cv-tile cv-tile-w"><small>Amount collected</small><b>${rs(D.total_received_amount)}</b><span>All received visits for these filters, not only this page</span></div></div>`;
-    const admin = isAdmin();
-    const list = R.length ? `<div class="ap-tw"><table class="ap-t cv-t"><thead><tr><th>Date / time</th><th>Collector</th><th>Party</th><th>Status</th><th>Mode</th><th class="cv-r">Amount</th><th>Full / part</th><th>Reason</th><th>PTP</th><th>Invoices</th><th>Photos</th>${admin ? '<th></th>' : ''}</tr></thead><tbody>
-      ${R.map((r) => { const got = r.status === 'received', late = r.client_created_at && r.submitted_at && Date.parse(r.submitted_at) - Date.parse(r.client_created_at) > 5 * 60e3;
-        return `<tr><td>${ft(when(r))}${late ? '<small>sent later (no signal)</small>' : ''}</td>
-        <td><button class="cv-lnk" data-cv="cf" data-id="${esc(r.collector_id)}">${esc(r.collector_name || r.collector_id)}</button></td>
-        <td><button class="cv-lnk" data-cv="pf" data-id="${r.party_id}" data-n="${esc(r.party)}"><b>${esc(r.party)}</b></button><small>${esc([r.branch, r.location].filter(Boolean).join(' · '))}</small><small>${esc(TYPE[r.visit_type] || r.visit_type || '')}</small></td>
-        <td>${got ? '<span class="cv-k cv-got">Received</span>' : '<span class="cv-k cv-no">Not received</span>'}</td>
-        <td>${got ? esc(MODE[r.payment_mode] || r.payment_mode || '') + (r.cheque_no ? `<small>No. ${esc(r.cheque_no)}${r.cheque_date ? ' · ' + esc(fd(r.cheque_date)) : ''}</small>` : '') : '<span class="ap-mut">—</span>'}</td>
-        <td class="cv-r">${got ? '<b>' + rs(r.amount) + '</b>' : '<span class="ap-mut">—</span>'}</td>
-        <td>${got ? (r.full_or_part === 'part' ? 'Part' : r.full_or_part === 'full' ? 'Full' : '') : '<span class="ap-mut">—</span>'}</td>
-        <td>${esc(r.reason || '') || '<span class="ap-mut">—</span>'}${r.remark ? `<small>${esc(r.remark)}</small>` : ''}</td>
-        <td>${r.ptp_date ? esc(fd(r.ptp_date)) : '<span class="ap-mut">—</span>'}</td>
-        <td>${invCell(r)}</td><td>${photoCell(r)}</td>
-        ${admin ? `<td class="cv-act"><button class="ap-btn ap-sm" data-cv="fix" data-id="${r.visit_id}">Fix</button> <button class="ap-btn ap-sm" data-cv="del" data-id="${r.visit_id}">Delete</button></td>` : ''}</tr>`; }).join('')}
-      </tbody></table></div>
+    const got = R.filter((r) => r.status === 'received'), part = total > R.length ? 'On this page' : '';
+    const modes = {}; got.forEach((r) => { const m = MODE[r.payment_mode] || 'Other'; modes[m] = (modes[m] || 0) + Number(r.amount || 0); });
+    const tile = (l, v, n) => `<div class="cv2-tile"><span>${l}</span><b>${v}</b><small>${n || '&nbsp;'}</small></div>`;
+    const tiles = `<div class="cv2-tiles">${tile('Amount collected', rs(D.total_received_amount), Object.keys(modes).map((m) => esc(m) + ' ' + rs(modes[m])).join(', '))}
+      ${tile('Visits', total, esc(fd(D.from)) + ' to ' + esc(fd(D.to)))}${tile('Received', got.length, part)}${tile('Not received', R.length - got.length, part)}</div>`;
+    const admin = isAdmin(), groups = new Map();
+    R.forEach((r) => { const k = ist(when(r)) + '|' + r.collector_id; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
+    /* Hide the standard back-entry wording on screen only; the saved remark is unchanged. */
+    const clean = (t) => String(t || '').replace(/Manual back-entry[^.]*(\.|$)/i, '').replace(/Reason not given\.?/i, '').trim().replace(/[.\s]+$/, '');
+    const row = (r) => {
+      const ok = r.status === 'received', manual = /manual back-entry/i.test(r.remark || '');
+      const late = r.client_created_at && r.submitted_at && Date.parse(r.submitted_at) - Date.parse(r.client_created_at) > 5 * 60e3;
+      const time = new Date(when(r)).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true });
+      const sub = [r.branch, r.location, r.visit_type !== 'customer' ? TYPE[r.visit_type] : ''].filter(Boolean).map(esc).join(', ');
+      const pay = ok ? `<b class="cv2-amt">${rs(r.amount)}</b><small>${esc([MODE[r.payment_mode] || r.payment_mode, r.full_or_part === 'part' ? 'part payment' : ''].filter(Boolean).join(', '))}${r.cheque_no ? ', no. ' + esc(r.cheque_no) : ''}${r.cheque_date ? ', dated ' + esc(fd(r.cheque_date)) : ''}</small>` : '<span class="cv2-no">Not received</span>';
+      const reason = r.reason && r.reason !== 'Other' ? r.reason : '', note = [reason, clean(r.remark)].filter(Boolean).map(esc).join('. ');
+      const photos = r.has_shop_photo || r.has_cheque_photo ? `<div class="cv2-x">${photoCell(r)}</div>` : '';
+      const inv = (r.invoices || []).length ? `<details class="cv2-x"><summary>${r.invoices.length} invoice(s)</summary>${invCell(r)}</details>` : '';
+      return `<tr class="${ok ? 'cv2-ok' : ''}">
+        <td><button class="cv-lnk" data-cv="pf" data-id="${r.party_id}" data-n="${esc(r.party)}"><b>${esc(r.party)}</b></button>${sub ? `<small>${sub}</small>` : ''}</td>
+        <td class="cv2-pay">${pay}</td>
+        <td class="cv2-note">${note || '<span class="ap-mut">No note</span>'}${r.ptp_date ? `<span class="cv2-tag">Promised ${esc(fd(r.ptp_date))}</span>` : ''}${photos}${inv}</td>
+        <td class="cv2-time">${manual ? '<span class="cv2-tag" title="Added by hand later; visit time not recorded">Manual</span>' : time + (late ? '<small>Sent later</small>' : '')}</td>
+        ${admin ? `<td class="cv2-act"><button class="ap-btn ap-sm" data-cv="fix" data-id="${r.visit_id}">Fix</button><button class="cv2-del" data-cv="del" data-id="${r.visit_id}">Delete</button></td>` : ''}</tr>`;
+    };
+    const body = [...groups.values()].map((g) => {
+      const sum = g.reduce((n, r) => n + (r.status === 'received' ? Number(r.amount || 0) : 0), 0), r = g[0];
+      return `<tbody><tr class="cv2-group"><th colspan="${admin ? 5 : 4}"><span>${esc(fd(ist(when(r))))}</span>
+        <button class="cv-lnk" data-cv="cf" data-id="${esc(r.collector_id)}">${esc(r.collector_name || r.collector_id)}</button>
+        <em>${g.length} visit${g.length === 1 ? '' : 's'}${sum ? ', ' + rs(sum) + ' collected' : ''}</em></th></tr>${g.map(row).join('')}</tbody>`;
+    }).join('');
+    const list = R.length ? `<div class="cv2-wrap"><table class="cv2"><thead><tr><th>Party</th><th>Payment</th><th>Note</th><th>Time</th>${admin ? '<th></th>' : ''}</tr></thead>${body}</table></div>
       <div class="cv-pager"><button class="ap-btn ap-sm" data-cv="prev" ${C.page ? '' : 'disabled'}>Previous</button><span>Page ${C.page + 1} of ${pages}</span><button class="ap-btn ap-sm" data-cv="next" ${C.page + 1 < pages ? '' : 'disabled'}>Next</button></div>`
       : '<div class="ap-empty">No visits for these filters.</div>';
     return tiles + fixCard() + delCard() + `<div class="ap-card"><h3>Visits <span class="ap-count mo-count">${total}</span></h3>${list}</div>`;
