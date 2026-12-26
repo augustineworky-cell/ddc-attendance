@@ -6,9 +6,9 @@
   'use strict';
   /* Photo viewing: the signing edge function is not deployed yet. While PHOTO_SIGNER is '' every photo shows a disabled "photo pending" label.
    * When the function is deployed: set PHOTO_SIGNER and finish signPhoto() below. Nothing else in this file changes. */
-  const PHOTO_SIGNER = 'https://bpwpxhsdmbkymhpjsfej.supabase.co/functions/v1/col-photo-sign';
+  const PHOTO_SIGNER = '';
   const PAGE = 100;
-  const C = { me: null, data: null, ptp: null, tab: 'visits', err: '', from: '', to: '', today: '', emp: '', res: '', party: null, pres: [], page: 0, colls: { DCC245: 'Ajeet', DCC246: 'Naveen', DCC247: 'Yogesh' }, fix: null, del: null, seq: 0 };
+  const C = { me: null, data: null, ptp: null, tab: 'visits', err: '', from: '', to: '', today: '', emp: '', res: '', party: null, pres: [], page: 0, colls: {}, fix: null, del: null, seq: 0 };
   S.cv = C;
 
   TITLES.collections = ['Collection visits', 'Payment visits by the field collectors: party, amount, mode, photos and promise-to-pay follow-ups'];
@@ -65,40 +65,11 @@
 
   /* ONE place that turns a visit photo into something an admin can look at. */
   async function signPhoto(visitId, kind) {
-    /* The edge function re-checks the permission (col_photo_url) and returns a short-lived signed link. */
-    const u = StafflyAPI.user && StafflyAPI.user();
-    if (!u || !u.token) throw new Error('Sign in again to open photos.');
-    let r;
-    try {
-      const res = await fetch(PHOTO_SIGNER, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: u.token, visit_id: Number(visitId), kind }) });
-      r = await res.json();
-    } catch (e) { throw new Error('Could not reach the photo service. Check your internet and try again.'); }
-    if (r && r.status === 'SUCCESS' && r.url) return r.url;
-    if (r && r.status === 'NO_PHOTO') throw new Error('There is no photo on this visit.');
-    if (r && r.status === 'NO_FILE') throw new Error('The photo file was not found.');
-    throw new Error('You cannot open this photo.');
-  }
-  /* photo viewer: opens on top of the dashboard, no new tab */
-  function viewPhoto(visitId, kind) {
-    const back = document.activeElement;
-    const o = document.createElement('div');
-    o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', kind + ' photo');
-    o.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:56px 16px 16px';
-    o.innerHTML = '<button type="button" aria-label="Close photo" style="position:absolute;top:12px;right:16px;width:40px;height:40px;border:0;border-radius:50%;background:#fff;color:#111;font-size:24px;cursor:pointer">&times;</button><p style="color:#fff">Loading photo…</p>';
-    const close = () => { o.remove(); document.removeEventListener('keydown', key); if (back && back.focus) back.focus(); };
-    const key = (e) => { if (e.key === 'Escape') close(); };
-    const msg = (t) => { const p = o.querySelector('p'); if (p) p.textContent = t; };
-    o.addEventListener('click', (e) => { if (e.target === o || e.target.closest('button')) close(); });
-    document.addEventListener('keydown', key);
-    document.body.appendChild(o); o.querySelector('button').focus();
-    signPhoto(visitId, kind).then((u) => {
-      const img = new Image();
-      img.alt = kind + ' photo';
-      img.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain;border-radius:10px';
-      img.onload = () => { const p = o.querySelector('p'); if (p) p.replaceWith(img); };
-      img.onerror = () => msg('The photo could not be loaded.');
-      img.src = u;
-    }).catch((e) => msg(e.message));
+    const r = await gas('webColPhoto', visitId, kind); // permission check: gives bucket + path
+    if (!r || r.status !== 'SUCCESS') throw new Error(r && r.status === 'NO_PHOTO' ? 'There is no photo on this visit.' : 'You cannot open this photo.');
+    if (!PHOTO_SIGNER) return null; // edge function not deployed yet
+    /* When the edge function is deployed: exchange r.bucket + r.path (valid ~r.expires_in seconds) for a signed URL here and return that URL. */
+    throw new Error('PHOTO_SIGNER is set, but signPhoto() is not finished yet.');
   }
   function photoCell(r) {
     const b = (k, has, lbl) => (!has ? '' : PHOTO_SIGNER ? `<button class="ap-btn ap-sm" data-cv="photo" data-id="${r.visit_id}" data-k="${k}">${lbl}</button>`
@@ -277,7 +248,7 @@
     else if (a === 'partyclear') { C.party = null; reset(); load(true); }
     else if (a === 'prev') { if (C.page > 0) { C.page--; load(true); } }
     else if (a === 'next') { C.page++; load(true); }
-    else if (a === 'photo') viewPhoto(b.dataset.id, b.dataset.k);
+    else if (a === 'photo') { signPhoto(b.dataset.id, b.dataset.k).then((u) => { if (u) window.open(u, '_blank', 'noopener'); else toast('Photo viewing is not switched on yet.', 'err'); }).catch((e) => toast(e.message, 'err')); }
     else if (!isAdmin()) return;
     else if (a === 'fix') { const o = ROW(b.dataset.id); if (o) { C.del = null; C.fix = { row: o, v: Object.assign(orig(o), { large_amount_confirmed: '', invoices_mismatch_confirmed: '' }), note: '', err: '', busy: false }; renderPage(true); const c = $('.cv-fixc'); if (c) c.scrollIntoView({ block: 'center' }); } }
     else if (a === 'del') { const o = ROW(b.dataset.id); if (o) { C.fix = null; C.del = { row: o, note: '', err: '', busy: false }; renderPage(true); const c = $('.cv-fixc'); if (c) c.scrollIntoView({ block: 'center' }); } }
