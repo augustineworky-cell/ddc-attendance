@@ -23,7 +23,7 @@
   };
   /* Layout and table styles for this page: full width, side panels hidden. */
   document.head.insertAdjacentHTML('beforeend', `<style>
-  body.cv-full .grid{grid-template-columns:minmax(0,1fr)!important}body.cv-full .grid>.filt,body.cv-full .grid>.listcard{display:none!important}
+  body.cv-full .grid{grid-template-columns:minmax(0,1fr)!important}body.cv-full .grid>.filt,body.cv-full .grid>.listcard,body.cv-full #csv{display:none!important}
   .cv2-tiles{display:grid;grid-template-columns:2fr 1.4fr 1fr 1fr;border:1px solid rgba(128,128,128,.22);border-radius:14px;margin:12px 0}
   .cv2-tile{padding:12px 16px}.cv2-tile+.cv2-tile{border-left:1px solid rgba(128,128,128,.22)}
   .cv2-tile span,.cv2-tile small{display:block;font-size:12px;opacity:.65}.cv2-tile b{font-size:24px;font-variant-numeric:tabular-nums}
@@ -264,7 +264,7 @@
         <label>Status<select id="cvRes"><option value="">All</option><option value="received" ${C.res === 'received' ? 'selected' : ''}>Received</option><option value="not_received" ${C.res === 'not_received' ? 'selected' : ''}>Not received</option></select></label>
         <div class="cv-grow cv-pw"><label>Party${C.party ? `<span class="cv-chipx">${esc(C.party.name)} <button type="button" data-cv="partyclear" aria-label="Remove party filter">✕</button></span>`
           : '<input type="search" id="cvPq" placeholder="Type to find a party" autocomplete="off">'}</label><div id="cvPl" class="cv-pl" hidden></div></div>
-        <button class="ap-btn" data-cv="csv">Download CSV</button>
+        <button class="ap-btn" data-cv="csv">Download Excel</button>
       </div>`;
     return `<div class="ap">${tabs}${filt}${C.err && C.data ? `<div class="ap-empty">Could not refresh: ${esc(C.err)} <button class="ap-btn ap-sm" data-cv="reload">Try again</button></div>` : ''}${visitsPage()}</div>`;
   }
@@ -279,14 +279,25 @@
         total = Number(r.total || 0); const g = r.rows || []; rows = rows.concat(g); off += 2000; if (!g.length) break;
       } while (off < total && off < 40000);
     } catch (e) { toast(e.message, 'err'); return; }
-    const h = ['Date', 'Time', 'Collector', 'Party', 'Status', 'Mode', 'Amount', 'Full / part', 'Reason', 'PTP date', 'Invoices', 'Shop photo', 'Cheque photo'];
-    const t = (x) => new Date(x).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true });
-    const lines = [h].concat(rows.map((r) => [r.visit_date, t(when(r)), r.collector_name || r.collector_id, r.party, r.status === 'received' ? 'Received' : 'Not received', MODE[r.payment_mode] || r.payment_mode || '',
-      r.amount == null ? '' : r.amount, r.full_or_part === 'part' ? 'Part' : r.full_or_part === 'full' ? 'Full' : '', r.reason || '', r.ptp_date || '',
-      (r.invoices || []).map((i) => (i.invoice_no || '') + (i.invoice_date ? ' ' + i.invoice_date : '') + ' ' + (i.invoice_amount == null ? '' : i.invoice_amount)).join('; '), r.has_shop_photo ? 'Yes' : 'No', r.has_cheque_photo ? 'Yes' : 'No']));
-    const s = lines.map((l) => l.map((v) => { v = String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + s], { type: 'text/csv' })); a.download = 'Collection visits ' + C.from + ' to ' + C.to + '.csv'; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    try {
+      const XL = await DashExport.loadExcelJS(), wb = new XL.Workbook(), ws = wb.addWorksheet('Collection visits', { views: [{ state: 'frozen', ySplit: 1 }] });
+      const cols = [['Date', 12], ['Time', 10], ['Collector', 16], ['Party', 34], ['Visit type', 14], ['Status', 14], ['Mode', 12], ['Amount', 14], ['Full / part', 11], ['Cheque no.', 14], ['Cheque date', 13], ['Reason', 22], ['Remark', 55], ['PTP date', 12], ['Invoices', 30]];
+      ws.columns = cols.map(([header, width]) => ({ header, width }));
+      const day = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('-') : '');
+      const t = (x) => new Date(x).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true });
+      rows.forEach((r) => ws.addRow([day(r.visit_date), /manual back-entry/i.test(r.remark || '') ? '' : t(when(r)), r.collector_name || r.collector_id, r.party, TYPE[r.visit_type] || r.visit_type || '',
+        r.status === 'received' ? 'Received' : 'Not received', MODE[r.payment_mode] || r.payment_mode || '', r.amount == null ? null : Number(r.amount), r.full_or_part === 'part' ? 'Part' : r.full_or_part === 'full' ? 'Full' : '',
+        r.cheque_no || '', day(r.cheque_date), r.reason || '', r.remark || '', day(r.ptp_date),
+        (r.invoices || []).map((i) => [i.invoice_no, day(i.invoice_date), i.invoice_amount].filter((v) => v != null && v !== '').join(' ')).join('; ')]));
+      const last = ws.rowCount, sum = rows.reduce((n, r) => n + Number(r.amount || 0), 0);
+      ws.autoFilter = 'A1:O' + last;
+      const tot = ws.addRow([]); tot.getCell(7).value = 'Total'; tot.getCell(8).value = last > 1 ? { formula: 'SUBTOTAL(9,H2:H' + last + ')', result: sum } : 0; tot.font = { bold: true };
+      ws.getColumn(8).numFmt = '#,##0.00';
+      ws.getRow(1).eachCell((c) => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E78' } }; });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.download = 'Collection visits ' + C.from + ' to ' + C.to + '.xlsx'; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    } catch (e) { toast(e.message, 'err'); return; }
     if (rows.length < total) toast('Only the first ' + rows.length + ' of ' + total + ' rows were exported. Narrow the dates.', 'err');
   }
 
