@@ -211,7 +211,7 @@ chkDate: false, chkSig: false, chkCo: false, chkWords: false, chkNoOver: false,
   function drawDeposit() {
     const f = ST.f, ho = f.type === 'head_office';
     screen(`<div class="mo-top">${headBack(f)}<div class="mo-who"><b>Submit money</b><small>${ho ? 'Head office, Safdarjung' : 'Branch office'}</small></div>${headBtns(f)}</div>
-      <div class="cv-form">${tabs(f)}
+      <div class="cv-form">${tabs(f)}${noColl(f)}
         ${ho ? '' : `<div class="cv-l">Branch${seg('office', [['Okhla', 'Okhla'], ['Gurgaon', 'Gurgaon']], f.office)}</div>`}
         ${photoBlock(f, 'shop', 'Photo of the receipt / slip', 'Take a photo of the receipt')}
         <button type="button" class="mo-go mo-go-out" data-c="deposit">Submit money</button>
@@ -255,12 +255,26 @@ chkDate: false, chkSig: false, chkCo: false, chkWords: false, chkNoOver: false,
       label('Submit money', false);
     } finally { ST.busy = false; }
   }
+  const noColl = (f) => (f.fromQ ? '' : '<button type="button" class="mo-pill cv-addp" data-c="nocoll">No collection today</button>');
+  async function markNoCollection() {
+    if (ST.busy) return;
+    if (!navigator.onLine) { toast('No signal. Attendance NOT marked. Try again.', 'err', 6000); return; }
+    ST.busy = true; toast('Marking attendance…', '', 15000);
+    try {
+      const r = await rpc('col_mark_no_collection');
+      if (r.status !== 'SUCCESS') throw new Error(r.detail || r.code || r.status);
+      buzz(50); toast('Attendance marked: Present', 'ok', 6000);
+    } catch (e) {
+      buzz([60, 40, 60]);
+      toast(e.session ? 'Please sign in again.' : isNet(e) ? 'No signal. Attendance NOT marked. Try again.' : 'Attendance NOT marked: ' + e.message, 'err', 6000);
+    } finally { ST.busy = false; }
+  }
   function drawForm() {
     ST.view = 'form';
     if (ST.f.type !== 'customer' && !ST.f.fromQ) return drawDeposit();
     const f = ST.f, got = f.status === 'received', no = f.status === 'not_received', chq = got && f.mode === 'cheque_dd', rl = ST.reasons || [];
     screen(`<div class="mo-top">${headBack(f)}<div class="mo-who"><b>${f.fromQ ? 'Fix visit' : 'New visit'}</b><small>${ST.gps ? 'Location ready' : ST.gpsErr ? 'Location off' : 'Getting location…'}</small></div>${headBtns(f)}</div>
-      <div class="cv-form">${tabs(f)}
+      <div class="cv-form">${tabs(f)}${noColl(f)}
         ${partyBlock(f)}
         <div class="cv-l">Payment${seg('status', [['received', 'Received'], ['not_received', 'Not received']], f.status)}</div>
         ${got ? `<div class="cv-l">Payment mode${seg('mode', MODES, f.mode, 'cv-wrap')}</div>
@@ -514,6 +528,7 @@ chkDate: false, chkSig: false, chkCo: false, chkWords: false, chkNoOver: false,
     const p = ev.target.closest('[data-p]');
     if (p && f) { f.party = ST.res[+p.dataset.p] || null; f.addingNew = false; drawForm(); return; }
     const m = ev.target.closest('[data-c]'); if (!m) return;
+    if (m.dataset.c === 'nocoll') { markNoCollection(); return; }
     const a = m.dataset.c;
     if (a === 'close') { if (locked()) startForm(); else close(); }
     else if (a === 'home') { if (locked() && ST.view === 'done') startForm(); else { ST.f = null; ST.err = null; drawHome(); } }
