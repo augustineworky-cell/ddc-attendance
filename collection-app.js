@@ -213,7 +213,6 @@ chkDate: false, chkSig: false, chkCo: false, chkWords: false, chkNoOver: false,
     screen(`<div class="mo-top">${headBack(f)}<div class="mo-who"><b>Submit money</b><small>${ho ? 'Head office, Safdarjung' : 'Branch office'}</small></div>${headBtns(f)}</div>
       <div class="cv-form">${tabs(f)}
         ${ho ? '' : `<div class="cv-l">Branch${seg('office', [['Okhla', 'Okhla'], ['Gurgaon', 'Gurgaon']], f.office)}</div>`}
-        <label class="cv-l">Received by<input class="cv-in" data-dep="dTo" maxlength="100" autocomplete="off" placeholder="Name of the person at the office" value="${esc(f.dTo)}"></label>
         ${photoBlock(f, 'shop', 'Photo of the receipt / slip', 'Take a photo of the receipt')}
         <button type="button" class="mo-go mo-go-out" data-c="deposit">Submit money</button>
       </div>`, true);
@@ -221,7 +220,7 @@ chkDate: false, chkSig: false, chkCo: false, chkWords: false, chkNoOver: false,
   async function submitDeposit() {
     const f = ST.f;
     if (ST.busy || !f) return;
-    const err = f.type === 'branch_office' && !f.office ? 'Pick the branch.' : !f.dTo.trim() ? 'Write who received the money.'
+    const err = f.type === 'branch_office' && !f.office ? 'Pick the branch.'
       : !f.shop ? 'Take a photo of the receipt.' : !navigator.onLine ? 'No signal. NOT saved. Try again when you have signal.' : '';
     if (err) { buzz([60, 40, 60]); toast(err, 'err', 6000); return; }
     ST.busy = true;
@@ -240,14 +239,14 @@ chkDate: false, chkSig: false, chkCo: false, chkWords: false, chkNoOver: false,
         f.depPath = u.path; f.depPhoto = photo;
       }
       const r = await rpc('col_add_deposit', { p_token: tok(), p_client_uuid: f.uuid, p_visit_type: f.type,
-        p_branch: f.type === 'branch_office' ? f.office : null, p_received_by: f.dTo.trim(), p_photo_path: f.depPath,
+        p_branch: f.type === 'branch_office' ? f.office : null, p_received_by: null, p_photo_path: f.depPath,
         p_lat: ST.gps ? ST.gps.lat : null, p_lng: ST.gps ? ST.gps.lng : null, p_client_created_at: f.depAt });
       if (r.status !== 'SUCCESS') throw new Error(r.detail || r.code || r.status);
       buzz(50);
       if (ST.f === f) {
         ST.f = null; ST.view = 'done';
         screen(`<div class="mo-done"><div class="mo-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg></div>
-          <h2>Submission saved</h2><p>${esc(f.type === 'head_office' ? 'Head office' : f.office + ' branch')} · received by ${esc(f.dTo.trim())}</p>
+          <h2>Submission saved</h2><p>${esc(f.type === 'head_office' ? 'Head office' : f.office + ' branch')}</p>
           <button type="button" class="mo-go mo-go-next" data-c="home">Done</button></div>`);
       } else toast('Submission saved', 'ok');
     } catch (e) {
