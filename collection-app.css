@@ -52,3 +52,8 @@ textarea.cv-in{resize:vertical;min-height:64px}
 .cv-yes{background:var(--k-acc);color:var(--k-acc-ink);border-color:var(--k-acc)}
 .cv-err{border-color:var(--k-ab-b,#dc2626);background:var(--k-ab-bg,rgba(220,38,38,.09));color:var(--k-ab,#b91c1c);word-break:break-word}
 .cv-fix{cursor:pointer;border-color:var(--k-ab-b,#dc2626)}
+
+/* office tabs + money submission */
+.cv-tabs button{font-size:13px}
+.cv-total{display:flex;justify-content:space-between;align-items:center;font:500 15px var(--k-sans)}
+.cv-total b{font-size:22px}

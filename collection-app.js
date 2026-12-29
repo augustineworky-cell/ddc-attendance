@@ -8,6 +8,7 @@
   if (typeof sbClient === 'undefined' || !sbClient) return;
 
   const COL_ENABLED_FOR = ['EMP101', 'DCC245', 'DCC246', 'DCC247']; // empty array = everyone. While limited, other users see no menu.
+  const COL_ONLY = ['DCC245', 'DCC246', 'DCC247']; // these collectors land straight on New visit and see nothing else
   const COL_DEBUG = false; // true = show the real code and detail on every REJECTED response
   const LARGE = 500000; // above this the collector must confirm "Are you sure?"
   const MAX_AGE = 7 * 864e5; // the server drops visits older than 7 days
@@ -29,7 +30,8 @@
   const uuid4 = () => (crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)));
   const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
   const newForm = () => ({ uuid: uuid4(), type: 'customer', status: '', party: null, addingNew: false, q: '', npName: '', npBranch: '', npLoc: '', reason: '', remark: '', ptp: '',
-    mode: '', amount: '', fop: '', invoices: [], chequeNo: '', chequeDate: '', chkDate: false, chkSig: false, chkCo: false, chkWords: false, chkNoOver: false,
+    mode: '', amount: '', fop: '', invoices: [], chequeNo: '', chequeDate: '', office: '', dCash: '', dCheque: '', dOnline: '', dRef: '', dTo: '',
+chkDate: false, chkSig: false, chkCo: false, chkWords: false, chkNoOver: false,
     shop: null, shopSrc: 'camera', shopDirty: false, cheque: null, chequeSrc: 'camera', chequeDirty: false, largeOk: false, mismatchOk: false, ask: '', fromQ: false });
   const invTotal = (f) => f.invoices.reduce((s, r) => s + (Number(r.amt) || 0), 0);
 
@@ -64,6 +66,8 @@
   const isNet = (e) => e && (e.net || e instanceof TypeError || !navigator.onLine);
   const enabled = () => !!(ST.me && ST.me.is_collector && (!COL_ENABLED_FOR.length || COL_ENABLED_FOR.indexOf(String(ST.user || '').toUpperCase()) >= 0));
 
+  const locked = () => enabled() && COL_ONLY.indexOf(String(ST.user || '').toUpperCase()) >= 0;
+
   /* ---------- menu entries (collectors only) ---------- */
   const ICON = '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>';
   function addMenu() {
@@ -89,13 +93,13 @@
   setInterval(async () => {
     const u = typeof CURRENT_USER !== 'undefined' && CURRENT_USER ? CURRENT_USER.employeeId || CURRENT_USER.employee_id || CURRENT_USER.id : null;
     if (u === ST.user) return;
-    ST.user = u; ST.me = null; ST.visits = []; showMenu(false); close();
+    ST.user = u; ST.me = null; ST.visits = []; showMenu(false); close(true);
     if (!u || !tok()) return;
     addMenu();
     const meKey = 'staffly_col_me_' + u; // remembered so the menu still shows when the app opens with no signal
     try { ST.me = await rpc('col_me'); try { localStorage.setItem(meKey, JSON.stringify(ST.me)); } catch (e) {} }
     catch (e) { try { ST.me = isNet(e) ? JSON.parse(localStorage.getItem(meKey)) : null; } catch (x) { ST.me = null; } }
-    if (enabled()) { showMenu(true); flush(); }
+    if (enabled()) { showMenu(true); if (locked()) open(); flush(); }
   }, 1500);
 
   /* ---------- screen ---------- */
@@ -117,9 +121,15 @@
     if (sb) sb.classList.remove('open'); if (bd) bd.classList.remove('active');
     if (!enabled()) return;
     build(); root.classList.add('on'); document.documentElement.classList.add('mo-lock');
-    drawHome(); refresh();
+    if (locked()) startForm(); else drawHome();
+    refresh();
   }
-  function close() { if (!root) return; root.classList.remove('on'); document.documentElement.classList.remove('mo-lock'); }
+  function startForm(type) {
+    ST.f = newForm(); ST.err = null; ST.res = []; ST.resErr = '';
+    if (type) ST.f.type = type;
+    getGps(); drawForm(); if (ST.f.type === 'customer') searchParties('');
+  }
+  function close(force) { if (!root || (force !== true && locked())) return; root.classList.remove('on'); document.documentElement.classList.remove('mo-lock'); }
   function screen(html, keep) { const s = $('#cvScreen', root), y = s.scrollTop; s.innerHTML = html; s.scrollTop = keep ? y : 0; }
   function toast(m, kind, ms) {
     const t = root && $('#cvToast', root); if (!t) return;
@@ -194,12 +204,39 @@
       : '<b>Discard this visit?</b><p>It will be deleted from this phone and will not be sent.</p>';
     return `<div class="cv-ask" role="alertdialog">${t}<div class="mo-two"><button type="button" class="mo-btn" data-c="askno">No, go back</button><button type="button" class="mo-btn cv-yes" data-c="${f.ask === 'discard' ? 'discardyes' : 'askyes'}">Yes</button></div></div>`;
   }
+  /* office tabs: hand over the collected money. Front end only, the server part is not built yet. */
+  const tabs = (f) => (f.fromQ ? '' : seg('tab', TYPES, f.type, 'cv-tabs'));
+  const headBtns = (f) => (!locked() || f.fromQ ? '<span class="mo-sp"></span>' : '<div class="mo-topr"><button type="button" class="mo-pill" data-c="today">Today</button><button type="button" class="mo-pill" data-c="logout">Sign out</button></div>');
+  const headBack = (f) => (locked() && !f.fromQ ? '' : back('home'));
+  const depTotal = (f) => ['dCash', 'dCheque', 'dOnline'].reduce((s, k) => s + Math.round((Number(f[k]) || 0) * 100), 0) / 100;
+  const money = (f, k, label) => `<label class="cv-l">${label}<input class="cv-in" data-dep="${k}" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(f[k])}"></label>`;
+  function drawDeposit() {
+    const f = ST.f, ho = f.type === 'head_office';
+    screen(`<div class="mo-top">${headBack(f)}<div class="mo-who"><b>Submit money</b><small>${ho ? 'Head office, Safdarjung' : 'Branch office'}</small></div>${headBtns(f)}</div>
+      <div class="cv-form">${tabs(f)}
+        ${ho ? '' : `<div class="cv-l">Branch${seg('office', [['Okhla', 'Okhla'], ['Gurgaon', 'Gurgaon']], f.office)}</div>`}
+        ${money(f, 'dCash', 'Cash (₹)')}${money(f, 'dCheque', 'Cheque (₹)')}${money(f, 'dOnline', 'Online payment (₹)')}
+        <div class="cv-total">Total <b id="cvDepTotal">${rs(depTotal(f))}</b></div>
+        <label class="cv-l">Cheque number / online reference<input class="cv-in" data-dep="dRef" maxlength="100" autocomplete="off" value="${esc(f.dRef)}"></label>
+        <label class="cv-l">Received by<input class="cv-in" data-dep="dTo" maxlength="100" autocomplete="off" placeholder="Name of the person at the office" value="${esc(f.dTo)}"></label>
+        ${photoBlock(f, 'shop', 'Photo of the receipt / slip', 'Take a photo of the receipt')}
+        <button type="button" class="mo-go mo-go-out" data-c="deposit">Submit money</button>
+      </div>`, true);
+  }
+  function submitDeposit() {
+    const f = ST.f;
+    const err = f.type === 'branch_office' && !f.office ? 'Pick the branch.' : !(depTotal(f) > 0) ? 'Write the amount.'
+      : (Number(f.dCheque) > 0 || Number(f.dOnline) > 0) && !f.dRef.trim() ? 'Write the cheque number or online reference.'
+      : !f.dTo.trim() ? 'Write who received the money.' : !f.shop ? 'Take a photo of the receipt.' : '';
+    buzz([60, 40, 60]);
+    toast(err || 'NOT saved yet. Office submission is not connected to the server.', 'err', 6000);
+  }
   function drawForm() {
     ST.view = 'form';
+    if (ST.f.type !== 'customer' && !ST.f.fromQ) return drawDeposit();
     const f = ST.f, got = f.status === 'received', no = f.status === 'not_received', chq = got && f.mode === 'cheque_dd', rl = ST.reasons || [];
-    screen(`<div class="mo-top">${back('home')}<div class="mo-who"><b>${f.fromQ ? 'Fix visit' : 'New visit'}</b><small>${ST.gps ? 'Location ready' : ST.gpsErr ? 'Location off' : 'Getting location…'}</small></div><span class="mo-sp"></span></div>
-      <div class="cv-form">
-        <div class="cv-l">Visit type${seg('type', TYPES, f.type)}</div>
+    screen(`<div class="mo-top">${headBack(f)}<div class="mo-who"><b>${f.fromQ ? 'Fix visit' : 'New visit'}</b><small>${ST.gps ? 'Location ready' : ST.gpsErr ? 'Location off' : 'Getting location…'}</small></div>${headBtns(f)}</div>
+      <div class="cv-form">${tabs(f)}
         ${partyBlock(f)}
         <div class="cv-l">Payment${seg('status', [['received', 'Received'], ['not_received', 'Not received']], f.status)}</div>
         ${got ? `<div class="cv-l">Payment mode${seg('mode', MODES, f.mode, 'cv-wrap')}</div>
@@ -427,6 +464,11 @@
     if (!ST.f) return;
     const f = ST.f, t = ev.target, id = t.id;
     if (t.dataset.chk) { f[t.dataset.chk] = t.checked; return; }
+    if (t.dataset.dep) {
+      const k = t.dataset.dep;
+      if (k !== 'dRef' && k !== 'dTo') t.value = t.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
+      f[k] = t.value; const tl = $('#cvDepTotal', root); if (tl) tl.textContent = rs(depTotal(f)); return;
+    }
     if (t.dataset.inv) {
       const r = f.invoices[+t.dataset.i]; if (!r) return;
       if (t.dataset.inv === 'amt') { t.value = t.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'); }
@@ -443,6 +485,7 @@
   }
   function onClick(ev) {
     const f = ST.f, s = ev.target.closest('[data-s]');
+    if (s && f && s.dataset.s === 'tab') { if (f.type !== s.dataset.v) startForm(s.dataset.v); return; }
     if (s && f) { if (s.dataset.s === 'status' && f.status !== s.dataset.v) ST.err = null; f[s.dataset.s] = s.dataset.v; f.ask = ''; drawForm(); return; }
     const r = ev.target.closest('[data-r]');
     if (r && f) { f.reason = f.reason === r.dataset.r ? '' : r.dataset.r; drawForm(); return; }
@@ -450,9 +493,12 @@
     if (p && f) { f.party = ST.res[+p.dataset.p] || null; f.addingNew = false; drawForm(); return; }
     const m = ev.target.closest('[data-c]'); if (!m) return;
     const a = m.dataset.c;
-    if (a === 'close') close();
-    else if (a === 'home') { ST.f = null; ST.err = null; drawHome(); }
-    else if (a === 'new') { ST.f = newForm(); ST.err = null; ST.res = []; ST.resErr = ''; getGps(); drawForm(); searchParties(''); }
+    if (a === 'close') { if (locked()) startForm(); else close(); }
+    else if (a === 'home') { if (locked() && ST.view === 'done') startForm(); else { ST.f = null; ST.err = null; drawHome(); } }
+    else if (a === 'today') { ST.f = null; ST.err = null; drawHome(); }
+    else if (a === 'logout') { if (typeof handleLogout === 'function') handleLogout(); }
+    else if (a === 'new') startForm();
+    else if (a === 'deposit') submitDeposit();
     else if (a === 'edit') editItem(m.dataset.u);
     else if (a === 'flush') { if (!navigator.onLine) toast('Still no signal', 'err'); else flush(); }
     else if (a === 'cam' || a === 'gal') { ST.pickFor = m.dataset.k || 'shop'; $(a === 'cam' ? '#cvCam' : '#cvGal', root).click(); }
@@ -469,5 +515,5 @@
     else if (a === 'discard') { f.ask = 'discard'; drawForm(); }
     else if (a === 'discardyes') { const u = f.uuid; ST.f = null; ST.err = null; qDel(u).then(drawHome, drawHome); }
   }
-  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && root && root.classList.contains('on')) { if (ST.f) { ST.f = null; drawHome(); } else close(); } });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && root && root.classList.contains('on')) { if (locked()) return; if (ST.f) { ST.f = null; drawHome(); } else close(); } });
 })();
