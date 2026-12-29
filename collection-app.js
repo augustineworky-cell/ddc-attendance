@@ -208,16 +208,11 @@ chkDate: false, chkSig: false, chkCo: false, chkWords: false, chkNoOver: false,
   const tabs = (f) => (f.fromQ ? '' : seg('tab', TYPES, f.type, 'cv-tabs'));
   const headBtns = (f) => (!locked() || f.fromQ ? '<span class="mo-sp"></span>' : '<div class="mo-topr"><button type="button" class="mo-pill" data-c="today">Today</button><button type="button" class="mo-pill" data-c="logout">Sign out</button></div>');
   const headBack = (f) => (locked() && !f.fromQ ? '' : back('home'));
-  const depTotal = (f) => ['dCash', 'dCheque', 'dOnline'].reduce((s, k) => s + Math.round((Number(f[k]) || 0) * 100), 0) / 100;
-  const money = (f, k, label) => `<label class="cv-l">${label}<input class="cv-in" data-dep="${k}" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(f[k])}"></label>`;
   function drawDeposit() {
     const f = ST.f, ho = f.type === 'head_office';
     screen(`<div class="mo-top">${headBack(f)}<div class="mo-who"><b>Submit money</b><small>${ho ? 'Head office, Safdarjung' : 'Branch office'}</small></div>${headBtns(f)}</div>
       <div class="cv-form">${tabs(f)}
         ${ho ? '' : `<div class="cv-l">Branch${seg('office', [['Okhla', 'Okhla'], ['Gurgaon', 'Gurgaon']], f.office)}</div>`}
-        ${money(f, 'dCash', 'Cash (₹)')}${money(f, 'dCheque', 'Cheque (₹)')}${money(f, 'dOnline', 'Online payment (₹)')}
-        <div class="cv-total">Total <b id="cvDepTotal">${rs(depTotal(f))}</b></div>
-        <label class="cv-l">Cheque number / online reference<input class="cv-in" data-dep="dRef" maxlength="100" autocomplete="off" value="${esc(f.dRef)}"></label>
         <label class="cv-l">Received by<input class="cv-in" data-dep="dTo" maxlength="100" autocomplete="off" placeholder="Name of the person at the office" value="${esc(f.dTo)}"></label>
         ${photoBlock(f, 'shop', 'Photo of the receipt / slip', 'Take a photo of the receipt')}
         <button type="button" class="mo-go mo-go-out" data-c="deposit">Submit money</button>
@@ -225,9 +220,8 @@ chkDate: false, chkSig: false, chkCo: false, chkWords: false, chkNoOver: false,
   }
   function submitDeposit() {
     const f = ST.f;
-    const err = f.type === 'branch_office' && !f.office ? 'Pick the branch.' : !(depTotal(f) > 0) ? 'Write the amount.'
-      : (Number(f.dCheque) > 0 || Number(f.dOnline) > 0) && !f.dRef.trim() ? 'Write the cheque number or online reference.'
-      : !f.dTo.trim() ? 'Write who received the money.' : !f.shop ? 'Take a photo of the receipt.' : '';
+    const err = f.type === 'branch_office' && !f.office ? 'Pick the branch.' : !f.dTo.trim() ? 'Write who received the money.'
+      : !f.shop ? 'Take a photo of the receipt.' : '';
     buzz([60, 40, 60]);
     toast(err || 'NOT saved yet. Office submission is not connected to the server.', 'err', 6000);
   }
@@ -465,9 +459,7 @@ chkDate: false, chkSig: false, chkCo: false, chkWords: false, chkNoOver: false,
     const f = ST.f, t = ev.target, id = t.id;
     if (t.dataset.chk) { f[t.dataset.chk] = t.checked; return; }
     if (t.dataset.dep) {
-      const k = t.dataset.dep;
-      if (k !== 'dRef' && k !== 'dTo') t.value = t.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
-      f[k] = t.value; const tl = $('#cvDepTotal', root); if (tl) tl.textContent = rs(depTotal(f)); return;
+      f[t.dataset.dep] = t.value; return;
     }
     if (t.dataset.inv) {
       const r = f.invoices[+t.dataset.i]; if (!r) return;
