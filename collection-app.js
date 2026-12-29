@@ -204,7 +204,7 @@ chkDate: false, chkSig: false, chkCo: false, chkWords: false, chkNoOver: false,
       : '<b>Discard this visit?</b><p>It will be deleted from this phone and will not be sent.</p>';
     return `<div class="cv-ask" role="alertdialog">${t}<div class="mo-two"><button type="button" class="mo-btn" data-c="askno">No, go back</button><button type="button" class="mo-btn cv-yes" data-c="${f.ask === 'discard' ? 'discardyes' : 'askyes'}">Yes</button></div></div>`;
   }
-  /* office tabs: hand over the collected money. Front end only, the server part is not built yet. */
+  /* office tabs: hand over the collected money. Saved with col_add_deposit (needs signal, no offline queue). */
   const tabs = (f) => (f.fromQ ? '' : seg('tab', TYPES, f.type, 'cv-tabs'));
   const headBtns = (f) => (!locked() || f.fromQ ? '<span class="mo-sp"></span>' : '<div class="mo-topr"><button type="button" class="mo-pill" data-c="today">Today</button><button type="button" class="mo-pill" data-c="logout">Sign out</button></div>');
   const headBack = (f) => (locked() && !f.fromQ ? '' : back('home'));
@@ -218,12 +218,43 @@ chkDate: false, chkSig: false, chkCo: false, chkWords: false, chkNoOver: false,
         <button type="button" class="mo-go mo-go-out" data-c="deposit">Submit money</button>
       </div>`, true);
   }
-  function submitDeposit() {
+  async function submitDeposit() {
     const f = ST.f;
+    if (ST.busy || !f) return;
     const err = f.type === 'branch_office' && !f.office ? 'Pick the branch.' : !f.dTo.trim() ? 'Write who received the money.'
-      : !f.shop ? 'Take a photo of the receipt.' : '';
-    buzz([60, 40, 60]);
-    toast(err || 'NOT saved yet. Office submission is not connected to the server.', 'err', 6000);
+      : !f.shop ? 'Take a photo of the receipt.' : !navigator.onLine ? 'No signal. NOT saved. Try again when you have signal.' : '';
+    if (err) { buzz([60, 40, 60]); toast(err, 'err', 6000); return; }
+    ST.busy = true;
+    const label = (t, off) => { const b = ST.f === f && $('[data-c="deposit"]', root); if (b) { b.disabled = off; b.textContent = t; } };
+    label('Saving…', true);
+    try {
+      // a changed photo needs a new id, or the first upload would be kept
+      if (f.depPath && f.depPhoto !== f.shop) { f.uuid = uuid4(); f.depPath = null; }
+      f.depAt = f.depAt || new Date().toISOString();
+      if (!f.depPath) {
+        const photo = f.shop, blob = b64Blob(photo);
+        const u = await rpc('col_upload_url', { p_kind: 'shop', p_client_uuid: f.uuid, p_content_type: ctype(blob) });
+        if (u.status !== 'SUCCESS') throw new Error(u.detail || u.code || u.status);
+        const up = await sbClient.storage.from(u.bucket).upload(u.path, blob, { contentType: ctype(blob), upsert: false });
+        if (up.error && !/already exists|Duplicate/i.test(String(up.error.message))) throw new Error(up.error.message || 'Photo upload failed');
+        f.depPath = u.path; f.depPhoto = photo;
+      }
+      const r = await rpc('col_add_deposit', { p_token: tok(), p_client_uuid: f.uuid, p_visit_type: f.type,
+        p_branch: f.type === 'branch_office' ? f.office : null, p_received_by: f.dTo.trim(), p_photo_path: f.depPath,
+        p_lat: ST.gps ? ST.gps.lat : null, p_lng: ST.gps ? ST.gps.lng : null, p_client_created_at: f.depAt });
+      if (r.status !== 'SUCCESS') throw new Error(r.detail || r.code || r.status);
+      buzz(50);
+      if (ST.f === f) {
+        ST.f = null; ST.view = 'done';
+        screen(`<div class="mo-done"><div class="mo-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg></div>
+          <h2>Submission saved</h2><p>${esc(f.type === 'head_office' ? 'Head office' : f.office + ' branch')} · received by ${esc(f.dTo.trim())}</p>
+          <button type="button" class="mo-go mo-go-next" data-c="home">Done</button></div>`);
+      } else toast('Submission saved', 'ok');
+    } catch (e) {
+      buzz([60, 40, 60]);
+      toast(e.session ? 'Please sign in again.' : isNet(e) ? 'No signal. NOT saved. Tap Submit again.' : 'NOT saved: ' + e.message, 'err', 6000);
+      label('Submit money', false);
+    } finally { ST.busy = false; }
   }
   function drawForm() {
     ST.view = 'form';
