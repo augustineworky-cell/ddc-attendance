@@ -255,7 +255,7 @@ chkDate: false, chkSig: false, chkCo: false, chkWords: false, chkNoOver: false,
       label('Submit money', false);
     } finally { ST.busy = false; }
   }
-  const noColl = (f) => (f.fromQ ? '' : '<button type="button" class="mo-pill cv-addp" data-c="nocoll">No collection today</button>');
+  const noColl = (f) => (f.fromQ ? '' : '<button type="button" class="mo-pill" data-c="nocoll" style="width:100%;min-height:52px;flex:none;background:#f59e0b;border:0;color:#111;font-size:16px;font-weight:700">No collection today</button>');
   async function markNoCollection() {
     if (ST.busy) return;
     if (!navigator.onLine) { toast('No signal. Attendance NOT marked. Try again.', 'err', 6000); return; }
